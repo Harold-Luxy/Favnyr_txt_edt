@@ -281,6 +281,37 @@ pub fn unique_sibling_where(original: &Path, taken: impl Fn(&Path) -> bool) -> P
     parent.join(new_name)
 }
 
+/// Sibling name for an automatic rename on paste conflict:
+/// `stem - Copy - YYYYMMDD-HHMMSS-mmm[.ext]`.
+///
+/// `taken` decides whether a candidate is free. Two items of one paste can
+/// share a name, and two pastes can land in the same millisecond, so a taken
+/// timestamp advances one millisecond at a time: the suffix keeps its shape
+/// instead of growing a counter.
+pub fn timestamped_copy_sibling(
+    original: &Path,
+    unix_ms: i64,
+    offset_secs: i64,
+    taken: impl Fn(&Path) -> bool,
+) -> PathBuf {
+    let parent = original.parent().unwrap_or(Path::new("."));
+    let file_name = original.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let (stem, ext) = split_name(file_name);
+    let base = strip_copy_suffix(&stem);
+    for bump in 0..10_000i64 {
+        let stamp = super::format_timestamp_ms(unix_ms + bump, offset_secs);
+        let candidate = if ext.is_empty() {
+            parent.join(format!("{base} - Copy - {stamp}"))
+        } else {
+            parent.join(format!("{base} - Copy - {stamp}.{ext}"))
+        };
+        if !taken(&candidate) {
+            return candidate;
+        }
+    }
+    unique_sibling_where(original, taken)
+}
+
 /// Composes `base - CopyNN[.ext]` (NN zero-padded to 2 digits, ≥ 01).
 fn compose_copy(base: &str, ext: &str, n: usize) -> String {
     if ext.is_empty() {
@@ -1428,6 +1459,50 @@ mod tests {
         let p1 = unique_sibling(&orig);
         assert_eq!(p1.file_name().unwrap(), "MyFile 5.7 - Copy01");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn timestamped_copy_sibling_uses_timestamp_suffix() {
+        // 2023-11-14 22:13:20.123 UTC
+        let ms = 1_700_000_000_123;
+        let file = timestamped_copy_sibling(Path::new("/dst/notes.txt"), ms, 0, |_| false);
+        assert_eq!(
+            file.file_name().unwrap(),
+            "notes - Copy - 20231114-221320-123.txt"
+        );
+        let folder = timestamped_copy_sibling(Path::new("/dst/docs"), ms, 0, |_| false);
+        assert_eq!(
+            folder.file_name().unwrap(),
+            "docs - Copy - 20231114-221320-123"
+        );
+        let dotfile = timestamped_copy_sibling(Path::new("/dst/.bashrc"), ms, 0, |_| false);
+        assert_eq!(
+            dotfile.file_name().unwrap(),
+            ".bashrc - Copy - 20231114-221320-123"
+        );
+        // A numeric tail is not an extension, same rule as split_name.
+        let numeric = timestamped_copy_sibling(Path::new("/dst/MyFile 5.7"), ms, 0, |_| false);
+        assert_eq!(
+            numeric.file_name().unwrap(),
+            "MyFile 5.7 - Copy - 20231114-221320-123"
+        );
+    }
+
+    #[test]
+    fn timestamped_copy_sibling_bumps_millisecond_when_taken() {
+        let ms = 1_700_000_000_123;
+        let orig = Path::new("/dst/notes.txt");
+        let checks = std::cell::Cell::new(0);
+        let p = timestamped_copy_sibling(orig, ms, 0, |_| {
+            let n = checks.get() + 1;
+            checks.set(n);
+            n == 1
+        });
+        assert_eq!(
+            p.file_name().unwrap(),
+            "notes - Copy - 20231114-221320-124.txt"
+        );
+        assert_eq!(checks.get(), 2);
     }
 
     #[test]

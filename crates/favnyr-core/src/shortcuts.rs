@@ -211,6 +211,11 @@ pub const ACTIONS: &[ActionDef] = &[
         default: "Ctrl+V",
     },
     ActionDef {
+        id: "paste-rename",
+        group: ActionGroup::FileOps,
+        default: "Ctrl+Shift+V",
+    },
+    ActionDef {
         id: "rename",
         group: ActionGroup::FileOps,
         default: "F2",
@@ -747,6 +752,26 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing action {id}"));
             assert_eq!(def.default, format!("Ctrl+{slot}"));
         }
+    }
+
+    #[test]
+    fn paste_and_rename_has_its_own_rebindable_default() {
+        let def = ACTIONS
+            .iter()
+            .find(|a| a.id == "paste-rename")
+            .expect("paste-rename action");
+        assert_eq!(def.default, "Ctrl+Shift+V");
+
+        let defaults = Keymap::build(&BTreeMap::new());
+        assert_eq!(defaults.chord_of("paste"), "Ctrl+V");
+        assert_eq!(defaults.chord_of("paste-rename"), "Ctrl+Shift+V");
+
+        let mut overrides = BTreeMap::new();
+        overrides.insert("paste-rename".to_string(), "Alt+P".to_string());
+        let custom = Keymap::build(&overrides);
+        assert_eq!(custom.chord_of("paste-rename"), "Alt+P");
+        // Rebinding the new action never touches the plain paste.
+        assert_eq!(custom.chord_of("paste"), "Ctrl+V");
     }
 
     /// Mirrors the core's slot ceiling without depending on the workspace

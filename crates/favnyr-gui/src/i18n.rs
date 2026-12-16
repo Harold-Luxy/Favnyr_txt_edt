@@ -413,6 +413,8 @@ fn apply_catalog(window: &MainWindow, c: &HashMap<String, String>) {
     strings.set_btn_cancel(g("btn_cancel"));
     strings.set_paste_conflict_title(g("paste_conflict_title"));
     strings.set_paste_conflict_hint(g("paste_conflict_hint"));
+    strings.set_paste_rename_title(g("paste_rename_title"));
+    strings.set_paste_rename_hint(g("paste_rename_hint"));
     strings.set_paste_conflict_taken(g("paste_conflict_taken"));
     strings.set_paste_conflict_skip(g("paste_conflict_skip"));
     strings.set_paste_conflict_confirm(g("paste_conflict_confirm"));

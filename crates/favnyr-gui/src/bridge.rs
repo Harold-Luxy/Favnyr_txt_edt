@@ -4215,53 +4215,24 @@ pub fn install(window: &MainWindow, state: AppState) {
         });
     }
 
-    // Paste: prepares a PasteJob. Items without a name conflict are
-    // resolved directly; those whose name is already taken open the
-    // conflict popup (one at a time). The actual execution happens once everything is resolved.
+    // Paste: prepares a PasteJob. Ctrl+V resolves name conflicts itself with a
+    // timestamp suffix; the paste-and-rename shortcut opens the rename popup
+    // for every pasted item (even a free name). The actual execution happens
+    // once everything is resolved.
     {
         let st = state.clone();
         let weak = window.as_weak();
         window.on_action_paste(move || {
             let Some(w) = weak.upgrade() else { return };
-            if search::reject_ambiguous_destination(&w, &st) {
-                return;
-            }
-            let cur = st.current_path();
-            if cur.as_os_str().is_empty() {
-                return;
-            }
-            // Priority to the OS clipboard (files copied/cut in
-            // Explorer, Dolphin, or another app). Falls back to the
-            // internal state if the clipboard doesn't contain files.
-            let (paths, op) = match clipboard::read_files() {
-                Some((paths, cut)) => (paths, Some(if cut { ClipOp::Cut } else { ClipOp::Copy })),
-                None => {
-                    let clip = st.clipboard.borrow();
-                    (clip.paths.clone(), clip.op)
-                }
-            };
-            let Some(op) = op else { return };
-            if paths.is_empty() {
-                return;
-            }
-            // A Cut pasted back into the folder its items already live in can
-            // move nothing (each source would be skipped by `begin_paste`):
-            // treat it as CANCELLING the cut rather than silently doing nothing.
-            // Un-grey the rows now and drop the clipboard so the cancellation is
-            // clean and no later paste keeps a stale move pending.
-            if matches!(op, ClipOp::Cut)
-                && paths.iter().all(|p| {
-                    p.parent()
-                        .is_some_and(|parent| ops::paths_equal(parent, &cur))
-                })
-            {
-                clear_cut_marks(&st.active_rows_model());
-                let mut clip = st.clipboard.borrow_mut();
-                clip.paths.clear();
-                clip.op = None;
-                return;
-            }
-            begin_paste(&w, &st, op, cur, paths, None);
+            paste_from_clipboard(&w, &st, PasteNaming::AutoTimestamp);
+        });
+    }
+    {
+        let st = state.clone();
+        let weak = window.as_weak();
+        window.on_action_paste_rename(move || {
+            let Some(w) = weak.upgrade() else { return };
+            paste_from_clipboard(&w, &st, PasteNaming::AlwaysAsk);
         });
     }
     // Live validation of the name typed in the conflict popup.
@@ -4849,8 +4820,8 @@ pub fn install(window: &MainWindow, state: AppState) {
                 return;
             }
             match action {
-                0 => begin_paste(&w, &st, ClipOp::Cut, dst, sources, None), // move
-                1 => begin_paste(&w, &st, ClipOp::Copy, dst, sources, None), // copy
+                0 => begin_paste(&w, &st, ClipOp::Cut, dst, sources, None, PasteNaming::Ask), // move
+                1 => begin_paste(&w, &st, ClipOp::Copy, dst, sources, None, PasteNaming::Ask), // copy
                 2 => {
                     // Link: symbolic link where allowed (both OSes), else a
                     // hard link / junction on the same volume (Windows). Sync
@@ -10832,6 +10803,7 @@ fn on_external_file_drop(
             paths,
             Some(staging.cleanup),
             None,
+            PasteNaming::Ask,
         );
         return;
     }
@@ -13016,6 +12988,7 @@ fn begin_cross_view_manual_move(
         destination,
         sources,
         Some(insertion),
+        PasteNaming::Ask,
     );
     true
 }

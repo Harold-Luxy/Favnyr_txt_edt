@@ -382,6 +382,7 @@ fn poll(window: &MainWindow, state: &AppState) {
                         output.sources,
                         Some(cleanup),
                         None,
+                        PasteNaming::Ask,
                     );
                 }
             }

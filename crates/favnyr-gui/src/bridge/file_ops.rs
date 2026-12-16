@@ -63,6 +63,54 @@ impl PasteJob {
     }
 }
 
+/// How a paste treats a destination name that is already taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PasteNaming {
+    /// Ask in the rename dialog for conflicting items only (drag and drop,
+    /// external drops, archive extraction).
+    Ask,
+    /// Rename conflicting items automatically to
+    /// `name - Copy - YYYYMMDD-HHMMSS-mmm` (Ctrl+V).
+    AutoTimestamp,
+    /// Ask in the rename dialog for every item, free or conflicting
+    /// (the paste-and-rename shortcut).
+    AlwaysAsk,
+}
+
+/// Where one source goes under a paste naming policy.
+#[derive(Debug, PartialEq, Eq)]
+enum PlannedPaste {
+    /// Ready to execute at this destination.
+    Resolved(PathBuf),
+    /// Waits in the rename dialog.
+    Pending,
+}
+
+fn plan_paste_naming(
+    target: &Path,
+    naming: PasteNaming,
+    occupied: bool,
+    now_ms: i64,
+    offset_secs: i64,
+    taken: impl Fn(&Path) -> bool,
+) -> PlannedPaste {
+    if naming == PasteNaming::AlwaysAsk {
+        return PlannedPaste::Pending;
+    }
+    if !occupied {
+        return PlannedPaste::Resolved(target.to_path_buf());
+    }
+    match naming {
+        PasteNaming::AutoTimestamp => PlannedPaste::Resolved(ops::timestamped_copy_sibling(
+            target,
+            now_ms,
+            offset_secs,
+            taken,
+        )),
+        _ => PlannedPaste::Pending,
+    }
+}
+
 /// Send events produced by the trash workers then consumed on the
 /// Slint thread. `PathBuf`s remain native: no non-UTF-8 name is lost
 /// during a delete/restore on Linux.
@@ -499,6 +547,7 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
             suggested: String,
             rename_only: bool,
             is_dir: bool,
+            free_name: bool,
         },
         Execute(Box<PasteJob>),
     }
@@ -526,6 +575,9 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| name.clone());
+            // A free name here means the "paste and rename" shortcut: there is
+            // no conflict to replace or skip, the dialog only asks for a name.
+            let free_name = !target_taken(state, &base) && !job.claims(&base);
             // Copy WITHIN THE SAME FOLDER (src already in dst_dir): overwrite =
             // destroy the source (neutralized), skip = cancel → only
             // renaming makes sense. We therefore hide Replace/Skip.
@@ -536,9 +588,10 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
             // where replacing would destroy that one. Same reasoning as the
             // rename dialog, which never offers "Force replace" for a
             // destination a running operation has reserved.
-            let rename_only = src
-                .parent()
-                .is_some_and(|parent| ops::paths_equal(parent, &job.dst_dir))
+            let rename_only = free_name
+                || src
+                    .parent()
+                    .is_some_and(|parent| ops::paths_equal(parent, &job.dst_dir))
                 || job.claims(&base);
             // `is_dir()` deliberately follows a symlink if present: in the
             // dialog, a link to a folder is handled like a folder.
@@ -549,6 +602,7 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
                 suggested,
                 rename_only,
                 is_dir,
+                free_name,
             }
         } else {
             Step::Execute(Box::new(guard.take().unwrap()))
@@ -560,11 +614,13 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
             suggested,
             rename_only,
             is_dir,
+            free_name,
         } => {
             window.set_paste_conflict_original(original.into());
             window.set_paste_conflict_name(suggested.into());
             window.set_paste_conflict_name_taken(false);
             window.set_paste_conflict_rename_only(rename_only);
+            window.set_paste_conflict_free_name(free_name);
             window.set_paste_conflict_is_dir(is_dir);
             window.set_paste_conflict_open(true);
             window.set_paste_conflict_focus_gen(
@@ -578,8 +634,55 @@ pub(super) fn advance_paste(window: &MainWindow, state: &AppState) {
     }
 }
 
+/// Starts a paste from the clipboard into the current folder.
+///
+/// Ctrl+V (`AutoTimestamp`) renames conflicts automatically; the
+/// paste-and-rename shortcut (`AlwaysAsk`) always opens the rename dialog.
+/// Both share everything up to the naming policy.
+pub(super) fn paste_from_clipboard(window: &MainWindow, state: &AppState, naming: PasteNaming) {
+    if search::reject_ambiguous_destination(window, state) {
+        return;
+    }
+    let cur = state.current_path();
+    if cur.as_os_str().is_empty() {
+        return;
+    }
+    // Priority to the OS clipboard (files copied/cut in Explorer, Dolphin, or
+    // another app). Falls back to the internal state if the clipboard doesn't
+    // contain files.
+    let (paths, op) = match clipboard::read_files() {
+        Some((paths, cut)) => (paths, Some(if cut { ClipOp::Cut } else { ClipOp::Copy })),
+        None => {
+            let clip = state.clipboard.borrow();
+            (clip.paths.clone(), clip.op)
+        }
+    };
+    let Some(op) = op else { return };
+    if paths.is_empty() {
+        return;
+    }
+    // A Cut pasted back into the folder its items already live in can move
+    // nothing (each source would be skipped by `begin_paste`): treat it as
+    // CANCELLING the cut rather than silently doing nothing. Un-grey the rows
+    // now and drop the clipboard so the cancellation is clean and no later
+    // paste keeps a stale move pending.
+    if matches!(op, ClipOp::Cut)
+        && paths.iter().all(|p| {
+            p.parent()
+                .is_some_and(|parent| ops::paths_equal(parent, &cur))
+        })
+    {
+        clear_cut_marks(&state.active_rows_model());
+        let mut clip = state.clipboard.borrow_mut();
+        clip.paths.clear();
+        clip.op = None;
+        return;
+    }
+    begin_paste(window, state, op, cur, paths, None, naming);
+}
+
 /// Starts a paste operation (`op`) from `sources` to `dst_dir`:
-/// splits into `resolved` (no conflict) / `pending` (conflict → popup), then
+/// splits into `resolved` / `pending` according to `naming`, then
 /// `advance_paste`. Shared by paste (clipboard) and drag'n'drop.
 pub(super) fn begin_paste(
     window: &MainWindow,
@@ -588,10 +691,21 @@ pub(super) fn begin_paste(
     dst_dir: PathBuf,
     sources: Vec<PathBuf>,
     manual_insertion: Option<ManualOrderInsertion>,
+    naming: PasteNaming,
 ) {
-    begin_paste_with_cleanup(window, state, op, dst_dir, sources, None, manual_insertion);
+    begin_paste_with_cleanup(
+        window,
+        state,
+        op,
+        dst_dir,
+        sources,
+        None,
+        manual_insertion,
+        naming,
+    );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn begin_paste_with_cleanup(
     window: &MainWindow,
     state: &AppState,
@@ -600,6 +714,7 @@ pub(super) fn begin_paste_with_cleanup(
     sources: Vec<PathBuf>,
     transient_cleanup: Option<TransientDropGuard>,
     manual_insertion: Option<ManualOrderInsertion>,
+    naming: PasteNaming,
 ) {
     if shutdown::stopping(state) {
         return;
@@ -628,6 +743,13 @@ pub(super) fn begin_paste_with_cleanup(
         return;
     }
     let source_order = sources.clone();
+    // One instant for the whole gesture: items of one paste that collide with
+    // the same name then get consecutive milliseconds rather than drifting.
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let offset_secs = actions::local_utc_offset_secs();
     let mut job = PasteJob {
         op,
         dst_dir: dst_dir.clone(),
@@ -663,10 +785,18 @@ pub(super) fn begin_paste_with_cleanup(
         // taken by an earlier item of this very paste. The last case happens
         // with same-named sources from different folders (OS clipboard, drop
         // from another app) — without it both would land on the same path.
-        if target_taken(state, &target) || job.claims(&target) {
-            job.pending.push_back(src);
-        } else {
-            job.resolved.push((src, target, false));
+        let occupied = target_taken(state, &target) || job.claims(&target);
+        let planned = plan_paste_naming(
+            &target,
+            naming,
+            occupied,
+            now_ms,
+            offset_secs,
+            |p| target_taken(state, p) || job.claims(p),
+        );
+        match planned {
+            PlannedPaste::Pending => job.pending.push_back(src),
+            PlannedPaste::Resolved(dst) => job.resolved.push((src, dst, false)),
         }
     }
     *state.paste_job.borrow_mut() = Some(job);
@@ -1467,4 +1597,55 @@ pub(super) fn record_completed_target(completed: &Arc<Mutex<Vec<PathBuf>>>, targ
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push(target.to_path_buf());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ctrl_v_auto_renames_only_conflicts_with_a_timestamp() {
+        let target = Path::new("/dst/notes.txt");
+        let ms = 1_700_000_000_123;
+        // Free name: untouched.
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::AutoTimestamp, false, ms, 0, |_| false),
+            PlannedPaste::Resolved(PathBuf::from("/dst/notes.txt"))
+        );
+        // Taken: timestamp suffix, no dialog.
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::AutoTimestamp, true, ms, 0, |_| false),
+            PlannedPaste::Resolved(
+                Path::new("/dst").join("notes - Copy - 20231114-221320-123.txt")
+            )
+        );
+    }
+
+    #[test]
+    fn paste_and_rename_always_opens_the_dialog() {
+        let target = Path::new("/dst/notes.txt");
+        let ms = 1_700_000_000_123;
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::AlwaysAsk, false, ms, 0, |_| false),
+            PlannedPaste::Pending
+        );
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::AlwaysAsk, true, ms, 0, |_| false),
+            PlannedPaste::Pending
+        );
+    }
+
+    #[test]
+    fn drops_and_extracts_still_ask_only_on_conflict() {
+        let target = Path::new("/dst/notes.txt");
+        let ms = 1_700_000_000_123;
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::Ask, false, ms, 0, |_| false),
+            PlannedPaste::Resolved(PathBuf::from("/dst/notes.txt"))
+        );
+        assert_eq!(
+            plan_paste_naming(target, PasteNaming::Ask, true, ms, 0, |_| false),
+            PlannedPaste::Pending
+        );
+    }
 }

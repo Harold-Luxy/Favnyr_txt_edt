@@ -1286,6 +1286,25 @@ pub fn format_mtime(unix: i64, offset_secs: i64) -> String {
     format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mm:02}")
 }
 
+/// Compact filename-safe timestamp with millisecond precision:
+/// `YYYYMMDD-HHMMSS-mmm`. `offset_secs` uses the same convention as
+/// [`format_mtime`]: `0` = UTC, a local offset = local time.
+///
+/// Used for the ` - Copy - <timestamp>` suffix when a paste has to rename an
+/// item on conflict. No colons, so the name stays legal on Windows.
+pub fn format_timestamp_ms(unix_ms: i64, offset_secs: i64) -> String {
+    let local_ms = unix_ms + offset_secs * 1000;
+    let days = local_ms.div_euclid(86_400_000);
+    let ms_of_day = local_ms.rem_euclid(86_400_000);
+    let secs = ms_of_day / 1000;
+    let millis = (ms_of_day % 1000) as u32;
+    let hh = (secs / 3600) as u32;
+    let mm = ((secs % 3600) / 60) as u32;
+    let ss = (secs % 60) as u32;
+    let (y, mo, d) = civil_from_days(days);
+    format!("{y:04}{mo:02}{d:02}-{hh:02}{mm:02}{ss:02}-{millis:03}")
+}
+
 /// Compact units for the "age" column depending on the language:
 /// `(minute, day, month, year, "just now")`. The hour uses `h` and
 /// minutes the apostrophe `'` (compact and language-neutral, for example "2 h 50'").
@@ -1696,6 +1715,25 @@ mod tests {
         assert_eq!(format_mtime(0, 2 * 3600), "1970-01-01 02:00");
         // Negative offset crossing midnight.
         assert_eq!(format_mtime(0, -3600), "1969-12-31 23:00");
+    }
+
+    #[test]
+    fn format_timestamp_ms_keeps_milliseconds() {
+        // 2023-11-14 22:13:20.123 UTC
+        assert_eq!(
+            format_timestamp_ms(1_700_000_000_123, 0),
+            "20231114-221320-123"
+        );
+        assert_eq!(format_timestamp_ms(0, 0), "19700101-000000-000");
+        // Local offset shifts the clock, never the milliseconds.
+        assert_eq!(
+            format_timestamp_ms(1_700_000_000_123, 2 * 3600),
+            "20231115-001320-123"
+        );
+        assert_eq!(
+            format_timestamp_ms(1_700_000_000_123, -3600),
+            "20231114-211320-123"
+        );
     }
 
     #[test]

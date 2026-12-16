@@ -751,6 +751,10 @@ export global Strings {
     // Name conflict on paste
     in-out property <string> paste-conflict-title;
     in-out property <string> paste-conflict-hint;
+    // The "Paste and rename" shortcut when the name is free: there is no
+    // conflict to report, the dialog only asks for the new name.
+    in-out property <string> paste-rename-title;
+    in-out property <string> paste-rename-hint;
     in-out property <string> paste-conflict-taken;
     in-out property <string> paste-conflict-skip;
     in-out property <string> paste-conflict-confirm;
@@ -10572,6 +10576,7 @@ export component MainWindow inherits Window {
     callback action-copy();
     callback action-cut();
     callback action-paste();
+    callback action-paste-rename();
     callback action-duplicate();
     callback action-copy-path();
     callback action-copy-name();
@@ -10826,6 +10831,9 @@ export component MainWindow inherits Window {
     // would amount to destroying the source, skipping amounts to canceling → we show
     // ONLY "Cancel" / "Paste" (with the renamed name). Set by the bridge.
     in property <bool> paste-conflict-rename-only: false;
+    // True when the target name is free: the dialog is a plain "Paste and
+    // rename" prompt (no conflict to report, no Replace/Skip).
+    in property <bool> paste-conflict-free-name: false;
     /// Live validation on every keystroke (the bridge updates name-taken).
     callback paste-conflict-check(string);
     /// Pastes with the entered name (resolves this conflict, moves to the next).
@@ -11650,6 +11658,7 @@ export component MainWindow inherits Window {
         if (id == "copy") { root.action-copy(); return; }
         if (id == "cut") { root.action-cut(); return; }
         if (id == "paste") { root.action-paste(); return; }
+        if (id == "paste-rename") { root.action-paste-rename(); return; }
         if (id == "rename") { root.action-rename(); return; }
         if (id == "delete") { root.action-delete(); return; }
         if (id == "delete-permanent") { root.action-delete-permanent(); return; }
@@ -18404,7 +18413,7 @@ export component MainWindow inherits Window {
                 spacing: 10px;
 
                 Text {
-                    text: Strings.paste-conflict-title;
+                    text: root.paste-conflict-free-name ? Strings.paste-rename-title : Strings.paste-conflict-title;
                     font-size: 16px;
                     font-weight: 700;
                     color: Theme.foreground;
@@ -18417,7 +18426,7 @@ export component MainWindow inherits Window {
                     overflow: elide;
                 }
                 Text {
-                    text: Strings.paste-conflict-hint;
+                    text: root.paste-conflict-free-name ? Strings.paste-rename-hint : Strings.paste-conflict-hint;
                     font-size: 12px;
                     color: Theme.foreground.with-alpha(0.55);
                     wrap: word-wrap;
