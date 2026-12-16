@@ -78,6 +78,11 @@ pub fn copy_to_clipboard(text: &str) -> Result<()> {
 /// directory. The calling code keeps interpreting the return code, since
 /// a UAC cancellation (`runas`) doesn't carry the same message as an open failure.
 #[cfg(windows)]
+fn shell_owner_hwnd() -> isize {
+    crate::winmsg::self_hwnd().unwrap_or(0)
+}
+
+#[cfg(windows)]
 fn shell_execute(
     verb: &[u16],
     target: &OsStr,
@@ -117,10 +122,14 @@ fn shell_execute(
         .as_ref()
         .map_or(std::ptr::null(), |value| value.as_ptr());
 
-    // ShellExecute is fire-and-forget (independent child, like Explorer).
+    // ShellExecute is fire-and-forget (independent child, like Explorer), but
+    // any prompt it has to show — notably the "Open File - Security Warning"
+    // for a file with Mark of the Web — must belong to the Favnyr window.
+    // An ownerless prompt can open behind the window while the call blocks the
+    // UI thread, which the user can only read as a freeze with no prompt.
     unsafe {
         ShellExecuteW(
-            0,
+            shell_owner_hwnd(),
             verb.as_ptr(),
             target_w.as_ptr(),
             parameters_ptr,
@@ -958,6 +967,8 @@ pub fn show_native_properties(path: &Path) -> Result<()> {
     let mut info: ShellExecuteInfoW = unsafe { std::mem::zeroed() };
     info.cb_size = std::mem::size_of::<ShellExecuteInfoW>() as u32;
     info.f_mask = SEE_MASK_INVOKEIDLIST;
+    // Own the properties window like Explorer does, so it opens above Favnyr.
+    info.hwnd = shell_owner_hwnd() as *mut core::ffi::c_void;
     info.lp_verb = verb.as_ptr();
     info.lp_file = file.as_ptr();
     info.n_show = SW_SHOW;
