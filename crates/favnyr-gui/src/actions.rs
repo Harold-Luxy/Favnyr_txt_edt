@@ -155,6 +155,46 @@ fn shell_execute_open(target: &OsStr, working_directory: Option<&Path>) -> Resul
     }
 }
 
+/// Runs a Shell verb on its own worker thread, never on the Slint UI thread.
+///
+/// `ShellExecute` can enter a nested modal message loop to show a prompt — the
+/// "Open File - Security Warning" for a file marked untrusted (for example one
+/// written by a low-integrity process or downloaded from the Internet), or a
+/// UAC confirmation. While Slint/winit is inside an event handler, winit keeps
+/// the paint buffered and, on any `WM_PAINT` the nested loop dispatches,
+/// re-posts it forever: the prompt never becomes visible and the window spins
+/// at full CPU. Running the Shell call here lets the UI event loop keep
+/// pumping normally, while [`shell_execute`] still passes the main window as
+/// the prompt's owner so it comes up above Favnyr like Explorer's.
+#[cfg(windows)]
+fn shell_execute_async(
+    verb: &'static [u16],
+    target: OsString,
+    parameters: Option<OsString>,
+    working_directory: Option<PathBuf>,
+) -> Result<()> {
+    let label = target.to_string_lossy().into_owned();
+    std::thread::Builder::new()
+        .name("favnyr-shell-execute".into())
+        .spawn(move || {
+            let r = shell_execute(
+                verb,
+                &target,
+                parameters.as_deref(),
+                working_directory.as_deref(),
+            );
+            if r <= 32 {
+                warn!(
+                    target = %target.to_string_lossy(),
+                    result = r,
+                    "ShellExecute failed"
+                );
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| anyhow!("starting Shell launch thread for {label}: {e}"))
+}
+
 /// Opens `path` with the OS's default application.
 ///
 /// - **Windows**: `ShellExecuteW("open", …)` for the standard association of an
@@ -168,10 +208,20 @@ pub fn open_path(path: &Path) -> Result<Option<WatchedLaunch>> {
     // `lpDirectory` points to the folder containing the target so that
     // executables and scripts can resolve their relative paths.
     //
+    // The Shell call runs off the UI thread (see `shell_execute_async`): an
+    // untrusted file raises the "Open File - Security Warning" prompt, and a
+    // nested modal loop on the Slint thread would hide it and spin.
+    //
     // Never a watch here: the shell performs the launch and keeps no handle
     // on the child, so there is nothing to wait for. The return type matches
     // the other platform rather than diverging over it.
-    shell_execute_open(path.as_os_str(), path.parent()).map(|()| None)
+    shell_execute_async(
+        SHELL_VERB_OPEN,
+        path.as_os_str().to_owned(),
+        None,
+        path.parent().map(Path::to_path_buf),
+    )
+    .map(|()| None)
 }
 
 #[cfg(windows)]
@@ -773,20 +823,14 @@ pub fn run_with_files(exe: &Path, files: &[PathBuf]) -> Result<()> {
         win_append_arg(&mut params, &f.to_string_lossy());
     }
     // Working directory = the executable's folder (like a double-click).
-    let r = shell_execute(
+    // Off the UI thread: an untrusted target can raise the same security
+    // warning prompt as a plain open (see `shell_execute_async`).
+    shell_execute_async(
         SHELL_VERB_OPEN,
-        exe.as_os_str(),
-        Some(OsStr::new(&params)),
-        exe.parent(),
-    );
-    if r > 32 {
-        Ok(())
-    } else {
-        Err(anyhow!(
-            "launching {} failed (ShellExecute code {r})",
-            exe.display()
-        ))
-    }
+        exe.as_os_str().to_owned(),
+        Some(OsString::from(params)),
+        exe.parent().map(Path::to_path_buf),
+    )
 }
 #[cfg(not(windows))]
 pub fn run_with_files(exe: &Path, files: &[PathBuf]) -> Result<()> {
@@ -824,7 +868,6 @@ pub fn open_elevated(path: &Path) -> Result<()> {
 /// target program thus receives the SAME `argv` as with a direct spawn.
 #[cfg(windows)]
 fn shell_execute_runas(program: &Path, argv: &[String]) -> Result<()> {
-    const SE_ERR_ACCESSDENIED: isize = 5; // includes cancellation of the UAC prompt
     info!(program = %program.display(), argc = argv.len(), "run opener elevated (runas)");
     let mut params = String::new();
     for (i, a) in argv.iter().enumerate() {
@@ -835,22 +878,14 @@ fn shell_execute_runas(program: &Path, argv: &[String]) -> Result<()> {
     }
     // Fire-and-forget, like `open_path`: working directory inherited from Favnyr
     // (parity with the non-elevated spawn, which also doesn't set the cwd).
-    let r = shell_execute(
+    // A `runas` call can show a UAC prompt (or, for an untrusted target, the
+    // security warning first), so it runs on a worker thread like `open_path`.
+    shell_execute_async(
         SHELL_VERB_RUNAS,
-        program.as_os_str(),
-        (!argv.is_empty()).then(|| OsStr::new(&params)),
+        program.as_os_str().to_owned(),
+        (!argv.is_empty()).then(|| OsString::from(&params)),
         None,
-    );
-    if r > 32 {
-        Ok(())
-    } else if r == SE_ERR_ACCESSDENIED {
-        Err(anyhow!("elevation refused (UAC) for {}", program.display()))
-    } else {
-        Err(anyhow!(
-            "admin launch of {} failed (ShellExecute code {r})",
-            program.display()
-        ))
-    }
+    )
 }
 
 /// Appends `arg` to a Windows command line using `CommandLineToArgvW`'s
