@@ -1,6 +1,6 @@
 <a name="top"></a>
 
-# Favnyr_txt_edt
+# Favnyr036_hl
 
 **中文** ｜ [English](#english)
 
@@ -15,7 +15,7 @@ Windows 便携文件浏览器。在保留原版全部功能的基础上，主要
 
 Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不联网。
 
-**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`favnyr.exe`，双击即用）
+**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Favnyr036_hl-v0.3.0-windows-x86_64.exe`，双击即用）
 
 ## 相对原版新增的功能
 
@@ -83,7 +83,7 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 | `Ctrl` + 拖 | **复制** |
 | `Ctrl+Shift` + 拖 | 弹出「移动 / 复制 / 链接」菜单（链接的唯一入口） |
 
-光标旁的提示胶囊会实时显示将要执行的动作。Favnyr 内部拖拽和从资源管理器拖进来走同一套判定。
+光标旁的提示胶囊会实时显示将要执行的动作。Favnyr036_hl 内部拖拽和从资源管理器拖进来走同一套判定。
 
 ### 5. 撤销 `Ctrl+Z`
 
@@ -148,7 +148,7 @@ build mainly adds **text editing, path navigation, and a configurable group orde
 Windows x86_64, single portable executable: no installer, no admin rights, no network access.
 
 **Download**: [latest release](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)
-(`favnyr.exe`, run it directly).
+(`Favnyr036_hl-v0.3.0-windows-x86_64.exe`, run it directly).
 
 ## What this build adds to upstream
 
@@ -226,7 +226,7 @@ hidden ones; a network path shows the trail without reading the share (which wou
 | `Ctrl` + drag | **Copy** |
 | `Ctrl+Shift` + drag | The "Move / Copy / Link" menu (the only route to Link) |
 
-The pill next to the cursor says which one will happen before you let go. Favnyr's internal drags and
+The pill next to the cursor says which one will happen before you let go. Favnyr036_hl's internal drags and
 drops coming from Explorer share the same rule.
 
 ### 5. Undo (`Ctrl+Z`)

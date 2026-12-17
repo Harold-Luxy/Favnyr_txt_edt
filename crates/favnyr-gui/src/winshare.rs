@@ -74,7 +74,7 @@ pub fn share_files(hwnd: isize, paths: &[PathBuf]) -> Result<()> {
             .first()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Favnyr".to_string()),
+            .unwrap_or_else(|| "Favnyr036_hl".to_string()),
     );
 
     unsafe {
