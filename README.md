@@ -61,7 +61,14 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 | `Ctrl` + 拖 | **复制** |
 | `Ctrl+Shift` + 拖 | 弹出「移动 / 复制 / 链接」菜单（链接的唯一入口） |
 
-### 5. 撤销 `Ctrl+Z`
+### 5. 粘贴冲突自动改名
+
+`Ctrl+V` 粘贴遇到同名项目时不再弹冲突窗口，而是自动改名为 `名称 - Copy - YYYYMMDD-HHMMSS-mmm.扩展名`
+（文件夹不带扩展名）。另外新增动作 **「粘贴并改名」**（默认 `Ctrl+Shift+V`，可在 **设置 → 快捷键**
+改绑），用它粘贴时每个项目都会先弹出改名窗口，即使目标名称当前没有冲突也一样。
+拖动、外部拖入和压缩包解压遇到同名时仍按原规则弹冲突窗口。
+
+### 6. 撤销 `Ctrl+Z`
 
 撤销上一步文件操作，保留最近 **20 步**，可连续按逐步回退。
 
@@ -76,30 +83,36 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 两处刻意不做：**永久删除**（网络路径、`Shift+Delete`）不进历史；**已被你编辑过的副本**不删、
 **原位已被占用**时跳过而不是覆盖。在文本编辑器里按 `Ctrl+Z` 不会触发文件撤销。
 
-### 6. 双击左侧空白条可配置
+### 7. 双击左侧空白条可配置
 
 列表左侧那条窄边不属于任何条目，所以它的双击含义可以在 **设置 → 常规 → 双击左侧空白条** 里选：
 
 - **全选**（默认，与之前一致）
 - **返回上一级** —— 和 `Alt+↑` 同一条路径：进历史、跳转后选中刚离开的文件夹；已在根目录则无事发生
 
-### 7. 快捷键
+### 8. 快捷键
 
 | 动作 | 默认快捷键 |
 |---|---|
 | 撤销 | `Ctrl+Z` |
+| 粘贴并改名 | `Ctrl+Shift+V` |
 | 复制路径 | `Ctrl+Shift+C` |
 | 复制名称 | `Ctrl+Alt+C` |
 | 在文件管理器中打开 | `Ctrl+Shift+E` |
 
 全部动作都可以在 **设置 → 快捷键** 中重新绑定或清除。
 
+## 其他改动
+
+- **打开带安全警告的脚本/程序不再卡死**：警告窗口现在显示在主窗口前方，界面保持响应。
+- **窗口交互**：缩放窗口时显示纯背景，缩放/拖动期间暂停重排与缩略图更新；修复跨屏拖动时窗口自动放大、唤回后的透明缺口/黑块，以及松手后仍卡在缩放状态。
+- **渲染**：只保留软件光栅化（无 GL 加速）；关闭无障碍树，屏幕阅读器 / 语音访问 / UI 自动化工具读不到界面。
+
 ## 与原版的区别
 
 - **只增不减**：原版的所有功能（多标签、分屏、工作区、收藏夹、虚拟滚动、缩略图、压缩包、属性面板等）全部保留，
   本定制版是在其之上叠加，没有替换也没有移除任何入口。
-- **改动的只有两处默认行为**：拖到文件夹上默认执行「移动」而不是弹菜单；`Ctrl+Z` 从「恢复上次删除」升级为完整撤销。
-  两者都可以在设置里或通过快捷键重新绑定回到原样。
+- **改动的默认行为**：拖到文件夹上默认执行「移动」而不是弹菜单（`Ctrl+Shift` 拖仍可弹出菜单）；`Ctrl+Z` 从「恢复上次删除」升级为完整撤销；`Ctrl+V` 粘贴遇到同名项目时自动改名而不是弹冲突窗口（拖动、拖入和解压仍按原规则弹窗）。撤销与「粘贴并改名」的快捷键可在设置中改绑。
 
 改动明细见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -134,47 +147,19 @@ feature was removed or renamed.
 ### 1. Text editor view
 
 Right-click a `.txt` / `.md` file → **"Open in editor view"**, and edit it right there instead of
-handing it to an external editor. (My favourite way to keep a memo.)
+handing it to an external editor.
 
 <img width="2564" height="1503" alt="editor" src="https://github.com/user-attachments/assets/a7d92b83-778f-4311-8689-b3d1127418cc" />
-
-- Title bar: file name, full path, dirty marker, save, move, close
-- Saving: `Ctrl+S`, the save button, on losing focus, and when the view closes
-- Writes go through "temporary file + rename", so an interruption never corrupts the original
-- Files over 1 MB are refused; the same file never opens twice
-- Long lines soft-wrap, and **the wrap is never written back as a newline** — the file keeps its
-  original single-line content
-- Opening and closing both **replace in place**: opening from a folder view turns that view into the
-  editor; closing turns it back into the listing of the file's folder. Position, size and layout are
-  unchanged, and no duplicate side-by-side view appears
-- Views and their content come back after a restart; a deleted file shows "file not found" with its
-  full path
-
-<div align="center">
-  <img width="2560" height="1504" alt="editor-2" src="https://github.com/user-attachments/assets/affbd17b-70fa-4344-8e03-6361f1dfac0e" />
-  <img width="2560" height="1504" alt="editor-3" src="https://github.com/user-attachments/assets/10c6ec55-b96c-41b2-b2f0-d4b357f9c313" />
-</div>
-
-Built on Slint's own `TextEdit` component, entirely in the application layer: no native window
-embedding and no extra process.
 
 ### 2. Group by type, in an order you choose
 
 The list can group entries by type (folders / applications / archives / images / videos / audio /
 documents / configuration / unclassified), with 16 px of space and a hairline at each section start.
+The order is yours to set: **Settings → Type group order** lists the sections top to bottom, and you
+can add, delete, move a row up or down.
 
-<img width="450" height="438" alt="sort by type" src="https://github.com/user-attachments/assets/c4f29617-d8af-4446-9154-5ec87622a028" />
-
-The order itself is yours to set: **Settings → Type group order** lists the sections top to bottom,
-and you can add, delete, move a row up or down, or clear the list.
-
-- A rule may name a whole category (`Folder`, `Images`) or one extension (`md`, `pdf`)
-- One rule can bundle several extensions — `doc,docx` — so "Word documents" is **one** section
-  instead of two halves with a separator between them
-- Types you leave out keep the built-in category order and sort below the list
-- The shipped default follows everyday use: folder → md → pdf → txt → Excel → Word → PPT →
-  images → archives → exe
-- "Clear" returns to the built-in order, and the cleared state is remembered across restarts
+- A rule may add a whole category (`Folder`, `Images`) or a specific extension (`md`, `pdf`)
+- One rule can bundle several extensions: `doc,docx`
 - Only active while the view is grouping by type; the other grouping modes are untouched
 
 ### 3. Path sidebar
@@ -202,10 +187,15 @@ hidden ones; a network path shows the trail without reading the share (which wou
 | `Ctrl` + drag | **Copy** |
 | `Ctrl+Shift` + drag | The "Move / Copy / Link" menu (the only route to Link) |
 
-The pill next to the cursor says which one will happen before you let go. Favnyr036_hl's internal drags and
-drops coming from Explorer share the same rule.
+### 5. Paste conflicts rename automatically
 
-### 5. Undo (`Ctrl+Z`)
+`Ctrl+V` no longer shows the conflict prompt when a pasted item would collide with an existing name: it
+is renamed to `name - Copy - YYYYMMDD-HHMMSS-mmm.ext` (no extension on folders). A new **"Paste and
+rename"** action (default `Ctrl+Shift+V`, rebindable in **Settings → Shortcuts**) asks for a name for
+every pasted item first, even when the name is free. Drag-and-drop, drag-ins from Explorer and archive
+extraction still show the old conflict prompt.
+
+### 6. Undo (`Ctrl+Z`)
 
 Takes back the last file operation, 20 steps deep, one press per step.
 
@@ -222,7 +212,7 @@ because nothing could bring it back; a copy you have since **edited** is left al
 original path is now **taken** is skipped rather than overwritten. While the text editor has focus
 `Ctrl+Z` does nothing — it will not delete a file from under a half-written note.
 
-### 6. Double-click in the left gutter: configurable
+### 7. Double-click in the left gutter: configurable
 
 That narrow strip left of the file names belongs to no entry, so its double-click can mean what you
 want. **Settings → General → Double-click in the left gutter**:
@@ -231,25 +221,38 @@ want. **Settings → General → Double-click in the left gutter**:
 - **Go up one level** — same path as `Alt+↑`: it records history and selects the folder you just
   left; at a drive root nothing happens
 
-### 7. Shortcuts
+### 8. Shortcuts
 
 | Action | Default |
 |---|---|
 | Undo | `Ctrl+Z` |
+| Paste and rename | `Ctrl+Shift+V` |
 | Copy path | `Ctrl+Shift+C` |
 | Copy name | `Ctrl+Alt+C` |
 | Show in file manager | `Ctrl+Shift+E` |
 
 Every action can be rebound or unassigned in **Settings → Shortcuts**.
 
+## Other changes
+
+- **No freeze when opening a script or program that triggers a security warning**: the warning now
+  appears in front of the main window while the UI stays responsive.
+- **Window interaction**: resizing shows a plain background, and resizing or dragging pauses relayout
+  and thumbnail updates until release; fixed window growth on cross-monitor drags, transparent gaps
+  or black patches after returning to the window, and the occasional stuck resize state.
+- **Rendering**: software rasterizer only (no GL acceleration); the accessibility tree is off, so
+  screen readers, voice access and UI automation tools cannot read the UI.
+
 ## Differences from upstream
 
 - **Additions only**: every upstream feature (tabs, split views, workspaces, favorites, virtual
   scrolling, thumbnails, archives, the properties panel…) is still there. This build layers on top —
   nothing was replaced and no entry point was removed.
-- **Exactly two default behaviours changed**: dragging onto a folder moves instead of asking, and
-  `Ctrl+Z` became a full undo instead of "restore the last deleted item". Both can be put back in
-  Settings or by rebinding.
+- **Changed default behaviours**: dragging onto a folder moves instead of asking (`Ctrl+Shift` + drag
+  still opens the menu); `Ctrl+Z` is a full undo instead of "restore the last deleted item"; `Ctrl+V`
+  pastes a name conflict under an automatic new name instead of showing the conflict prompt (drags,
+  drag-ins and archive extraction still prompt). Undo and "Paste and rename" can be rebound in
+  Settings.
 
 Per-change detail is in [CHANGELOG.md](CHANGELOG.md).
 
