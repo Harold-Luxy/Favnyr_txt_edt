@@ -224,6 +224,15 @@ pub struct Config {
     /// sidebar for every later launch. A `left_panel` key in an older config file
     /// is simply ignored (the struct tolerates unknown keys).
     pub sidebar_width: u32,
+    /// Auto-collapse the sidebar to a one-character strip while the pointer is
+    /// away from it. Off by default so existing configurations keep the old
+    /// always-expanded behavior.
+    #[serde(default)]
+    pub auto_collapse_sidebar: bool,
+    /// Delay in milliseconds before auto-collapsing the sidebar after the
+    /// pointer leaves it (0–2000).
+    #[serde(default = "default_sidebar_collapse_delay_ms")]
+    pub sidebar_collapse_delay_ms: i32,
     /// Global order of the sidebar sections. Unlike their collapsed
     /// state, this order follows the user when they switch workspace.
     #[serde(
@@ -383,6 +392,14 @@ fn default_true() -> bool {
 
 /// Default logical width of the sidebar (px).
 pub const DEFAULT_SIDEBAR_WIDTH: u32 = 210;
+/// Delay limits for the auto-collapsing sidebar (milliseconds).
+pub const MIN_SIDEBAR_COLLAPSE_DELAY_MS: i32 = 0;
+pub const MAX_SIDEBAR_COLLAPSE_DELAY_MS: i32 = 2000;
+pub const DEFAULT_SIDEBAR_COLLAPSE_DELAY_MS: i32 = 500;
+
+fn default_sidebar_collapse_delay_ms() -> i32 {
+    DEFAULT_SIDEBAR_COLLAPSE_DELAY_MS
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -395,6 +412,8 @@ impl Default for Config {
             gutter_double_click: GutterDoubleClick::default(),
             type_group_order: None,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
+            auto_collapse_sidebar: false,
+            sidebar_collapse_delay_ms: DEFAULT_SIDEBAR_COLLAPSE_DELAY_MS,
             sidebar_section_order: SidebarSection::DEFAULT_ORDER.to_vec(),
             sidebar_shortcut_redirects: std::collections::BTreeMap::new(),
             default_columns: crate::columns::default_columns(),
@@ -471,6 +490,9 @@ impl Config {
         self.default_thumbnail_zoom = self
             .default_thumbnail_zoom
             .clamp(MIN_THUMBNAIL_ZOOM, MAX_THUMBNAIL_ZOOM);
+        self.sidebar_collapse_delay_ms = self
+            .sidebar_collapse_delay_ms
+            .clamp(MIN_SIDEBAR_COLLAPSE_DELAY_MS, MAX_SIDEBAR_COLLAPSE_DELAY_MS);
         self.sidebar_section_order = SidebarSection::sanitized_order(&self.sidebar_section_order);
         self.view_text_font_size = self
             .view_text_font_size
@@ -917,6 +939,37 @@ mod tests {
         let repaired = Config::load_or_default(&path).unwrap();
         assert_eq!(repaired.view_item_spacing, MAX_VIEW_ITEM_SPACING);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn sidebar_auto_collapse_defaults_to_off_with_a_500ms_delay() {
+        let old: Config = toml::from_str("").unwrap();
+        assert!(!old.auto_collapse_sidebar);
+        assert_eq!(old.sidebar_collapse_delay_ms, 500);
+    }
+
+    #[test]
+    fn sidebar_auto_collapse_settings_round_trip_and_clamp() {
+        let cfg: Config = toml::from_str::<Config>(
+            "auto_collapse_sidebar = true\nsidebar_collapse_delay_ms = 9999",
+        )
+        .unwrap()
+        .sanitized();
+        assert!(cfg.auto_collapse_sidebar);
+        assert_eq!(cfg.sidebar_collapse_delay_ms, MAX_SIDEBAR_COLLAPSE_DELAY_MS);
+
+        let negative: Config = toml::from_str("sidebar_collapse_delay_ms = -5").unwrap();
+        assert_eq!(negative.sanitized().sidebar_collapse_delay_ms, 0);
+
+        let round_trip = Config {
+            auto_collapse_sidebar: true,
+            sidebar_collapse_delay_ms: 1234,
+            ..Config::default()
+        };
+        let restored: Config =
+            toml::from_str(&toml::to_string(&round_trip).unwrap()).unwrap();
+        assert!(restored.auto_collapse_sidebar);
+        assert_eq!(restored.sidebar_collapse_delay_ms, 1234);
     }
 
     fn tempdir() -> std::path::PathBuf {

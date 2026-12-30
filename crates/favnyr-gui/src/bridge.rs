@@ -1079,6 +1079,9 @@ pub fn install(window: &MainWindow, state: AppState) {
     // the close path): that is a real layout choice.
     window.set_left_panel(1);
     window.set_sidebar_width(cfg.sidebar_width.max(140) as f32);
+    window.set_auto_collapse_sidebar_enabled(cfg.auto_collapse_sidebar);
+    window.set_sidebar_collapse_delay_ms(cfg.sidebar_collapse_delay_ms);
+    window.set_sidebar_compact(cfg.auto_collapse_sidebar);
     push_sidebar_sections_ui(window, &state);
     refresh_sidebar(window, &state);
     // The address tree is not part of `refresh_sidebar` (which also runs for
@@ -2773,6 +2776,27 @@ pub fn install(window: &MainWindow, state: AppState) {
             refresh_preview_panel_visuals(&st);
             update_panels_ui(&w, &st);
             request_thumbnails(&st);
+        });
+    }
+    {
+        let st = state.clone();
+        window.on_auto_collapse_sidebar_changed(move |on: bool| {
+            info!(on, "auto-collapse sidebar toggled");
+            st.persist_config(|c| c.auto_collapse_sidebar = on);
+        });
+    }
+    {
+        let st = state.clone();
+        let weak = window.as_weak();
+        window.on_sidebar_collapse_delay_changed(move |delay: i32| {
+            let delay = delay.clamp(
+                favnyr_core::config::MIN_SIDEBAR_COLLAPSE_DELAY_MS,
+                favnyr_core::config::MAX_SIDEBAR_COLLAPSE_DELAY_MS,
+            );
+            st.persist_config(|c| c.sidebar_collapse_delay_ms = delay);
+            if let Some(w) = weak.upgrade() {
+                w.set_sidebar_collapse_delay_ms(delay);
+            }
         });
     }
     // Timezone for the "Modified" column (settings): 0 = local, 1 = UTC.

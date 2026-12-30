@@ -15,7 +15,7 @@ Windows 便携文件浏览器。在保留原版全部功能的基础上，主要
 
 Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不联网。
 
-**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Favnyr036_hl-v0.3.0-windows-x86_64.exe`，双击即用）
+**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Favnyr036_hl-v0.3.1-windows-x86_64.exe`，双击即用）
 
 ## 相对原版新增的功能
 
@@ -99,8 +99,19 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 | 复制路径 | `Ctrl+Shift+C` |
 | 复制名称 | `Ctrl+Alt+C` |
 | 在文件管理器中打开 | `Ctrl+Shift+E` |
+| 按住展开位置栏 | `Ctrl+Shift+B` |
 
 全部动作都可以在 **设置 → 快捷键** 中重新绑定或清除。
+
+### 9. 自动收缩位置栏
+
+**设置 → 常规 → 自动收缩位置栏** 勾选后，鼠标不在左侧位置栏上时，位置栏自动收缩到约一个字符宽：
+忽略所有图标和层级缩进，只显示项目文本的首字；鼠标移入时立即展开到上次记忆的宽度，移出后延迟再收缩；悬停在最左侧活动栏按钮下方的空白区域时同样会展开。
+
+- 收缩延迟可在该设置项下方调整（毫秒，范围 0–2000，默认 500）
+- 宽度仍可拖动右边界修改并记忆；收缩态下拖拽手柄不可用
+- 按住快捷键（默认 `Ctrl+Shift+B`，可在 **设置 → 快捷键** 中改绑，支持组合键）可临时展开位置栏；松开后按延迟重新收缩
+- 未勾选时保持原有行为
 
 ## 其他改动
 
@@ -137,7 +148,7 @@ build mainly adds **text editing, path navigation, and a configurable group orde
 Windows x86_64, single portable executable: no installer, no admin rights, no network access.
 
 **Download**: [latest release](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)
-(`Favnyr036_hl-v0.3.0-windows-x86_64.exe`, run it directly).
+(`Favnyr036_hl-v0.3.1-windows-x86_64.exe`, run it directly).
 
 ## What this build adds to upstream
 
@@ -230,8 +241,21 @@ want. **Settings → General → Double-click in the left gutter**:
 | Copy path | `Ctrl+Shift+C` |
 | Copy name | `Ctrl+Alt+C` |
 | Show in file manager | `Ctrl+Shift+E` |
+| Hold to expand sidebar | `Ctrl+Shift+B` |
 
 Every action can be rebound or unassigned in **Settings → Shortcuts**.
+
+### 9. Auto-collapsing sidebar
+
+With **Settings → General → Auto-collapse sidebar** checked, the left sidebar shrinks to about one
+character wide while the pointer is away: icons and indentation are hidden and only the first character
+of each item is shown. Hovering expands it immediately to the remembered width; leaving collapses it
+after a delay. Hovering the blank area below the activity-rail buttons also expands it.
+
+- The collapse delay is set below the setting (ms, 0–2000, default 500)
+- The expanded width can still be dragged and remembered; dragging is disabled while collapsed
+- Holding the shortcut (default `Ctrl+Shift+B`, rebindable in **Settings → Shortcuts**, combinations supported) temporarily expands the sidebar; releasing collapses it again after the delay
+- Unchecked, the previous behaviour is unchanged
 
 ## Other changes
 

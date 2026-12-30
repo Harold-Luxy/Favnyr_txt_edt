@@ -199,6 +199,7 @@ fn apply_catalog(window: &MainWindow, c: &HashMap<String, String>) {
     strings.set_col_resolution(g("col_resolution"));
     strings.set_col_depth(g("col_depth"));
     strings.set_fav_title(g("fav_title"));
+    strings.set_fav_title_short(g("fav_title_short"));
     strings.set_fav_new_container(g("fav_new_container"));
     strings.set_fav_collapse_all(g("fav_collapse_all"));
     strings.set_fav_expand_all(g("fav_expand_all"));
@@ -275,6 +276,10 @@ fn apply_catalog(window: &MainWindow, c: &HashMap<String, String>) {
     strings.set_settings_gutter_hint(g("settings_gutter_hint"));
     strings.set_settings_gutter_select_all(g("settings_gutter_select_all"));
     strings.set_settings_gutter_go_parent(g("settings_gutter_go_parent"));
+    strings.set_settings_auto_collapse_sidebar_label(g("settings_auto_collapse_sidebar_label"));
+    strings.set_settings_auto_collapse_sidebar_hint(g("settings_auto_collapse_sidebar_hint"));
+    strings.set_settings_sidebar_collapse_delay_label(g("settings_sidebar_collapse_delay_label"));
+    strings.set_settings_sidebar_collapse_delay_hint(g("settings_sidebar_collapse_delay_hint"));
     strings.set_settings_tab_type_groups(g("settings_tab_type_groups"));
     strings.set_type_group_hint(g("type_group_hint"));
     strings.set_type_group_empty(g("type_group_empty"));
@@ -468,6 +473,10 @@ fn apply_catalog(window: &MainWindow, c: &HashMap<String, String>) {
     strings.set_sidebar_drives(g("sidebar_drives"));
     strings.set_sidebar_path(g("sidebar_path"));
     strings.set_sidebar_network(g("sidebar_network"));
+    strings.set_sidebar_shortcuts_short(g("sidebar_shortcuts_short"));
+    strings.set_sidebar_drives_short(g("sidebar_drives_short"));
+    strings.set_sidebar_path_short(g("sidebar_path_short"));
+    strings.set_sidebar_network_short(g("sidebar_network_short"));
     strings.set_net_ejected(g("net_ejected"));
     strings.set_net_disconnected(g("net_disconnected"));
     strings.set_net_eject_failed(g("net_eject_failed"));

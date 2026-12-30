@@ -64,6 +64,7 @@ export struct WorkspaceEntry {
 // workspace and is therefore never encoded in each row.
 export struct SidebarPlace {
     label: string,
+    short-label: string,
     path: string,
     kind: int,
     // Removable device → offers to release it.
@@ -97,6 +98,7 @@ export struct SidebarPlace {
 // spending an indent level on it.
 export struct PathNode {
     label: string,
+    short-label: string,
     path: string,
     depth: int,
     // 0 = ancestor, 1 = current folder, 2 = sub-folder, 3 = sibling.
@@ -152,6 +154,7 @@ export struct ShellExtRow {
 export struct FavNode {
     id: string,
     label: string,
+    short-label: string,
     path: string,          // "" for a container
     is-container: bool,
     depth: int,            // indentation depth (root = 0)
@@ -518,6 +521,10 @@ export global Strings {
     in-out property <string> settings-gutter-hint;
     in-out property <string> settings-gutter-select-all;
     in-out property <string> settings-gutter-go-parent;
+    in-out property <string> settings-auto-collapse-sidebar-label;
+    in-out property <string> settings-auto-collapse-sidebar-hint;
+    in-out property <string> settings-sidebar-collapse-delay-label;
+    in-out property <string> settings-sidebar-collapse-delay-hint;
     // Settings > "Type group order" tab.
     in-out property <string> settings-tab-type-groups;
     in-out property <string> type-group-hint;
@@ -568,6 +575,7 @@ export global Strings {
     in-out property <string> col-depth;
     // Favorites
     in-out property <string> fav-title;
+    in-out property <string> fav-title-short;
     in-out property <string> fav-new-container;
     in-out property <string> fav-collapse-all;
     in-out property <string> fav-expand-all;
@@ -816,6 +824,10 @@ export global Strings {
     in-out property <string> sidebar-drives;           // drives section header
     in-out property <string> sidebar-path;            // address tree section header
     in-out property <string> sidebar-network;          // network section header
+    in-out property <string> sidebar-shortcuts-short;
+    in-out property <string> sidebar-drives-short;
+    in-out property <string> sidebar-path-short;
+    in-out property <string> sidebar-network-short;
     in-out property <string> net-ejected;              // toast: device removed
     in-out property <string> net-disconnected;         // toast: network drive disconnected
     in-out property <string> net-eject-failed;         // toast: removal failed (prefix)
@@ -8391,6 +8403,9 @@ component SidebarItem inherits Rectangle {
     in property <bool> drag-active: false;
     in property <bool> draggable: true;
     in property <string> label;
+    // Compact sidebar row: show only this first character, no icon/gauge.
+    in property <bool> compact: false;
+    in property <string> compact-label;
     in property <int> kind;   // 0 folder · 1 home · 2 drive · 3 trash · 4 network · 5 phone · 6 unmounted volume · 7 locked volume
     in property <int> space-level: -1;   // -1 = unmeasurable → no gauge at all
     in property <float> space-used-ratio;
@@ -8430,9 +8445,9 @@ component SidebarItem inherits Rectangle {
     // bare. A capsule with no figures still costs 28px of a row that has none
     // to spare, and it says only what the row could no longer name — the
     // drive's own label matters more than how full it is.
-    property <bool> show-gauge: root.space-level >= 0 && root.space-tier > 0;
+    property <bool> show-gauge: !root.compact && root.space-level >= 0 && root.space-tier > 0;
     // An unmounted volume shows its size in place of a gauge it cannot have.
-    property <bool> show-size: (root.kind == 6 || root.kind == 7)
+    property <bool> show-size: !root.compact && (root.kind == 6 || root.kind == 7)
         && root.space-text-short != ""
         && root.space-tier > 0;
 
@@ -8446,12 +8461,12 @@ component SidebarItem inherits Rectangle {
         ? Theme.alternate-background
         : transparent;
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 9px;
+        padding-left: root.compact ? 4px : 8px;
+        padding-right: root.compact ? 0px : 8px;
+        spacing: root.compact ? 0px : 9px;
         // Full-height icon slot → vertically centered image (otherwise the
         // layout pins the 16px image to the top of the row).
-        Rectangle {
+        if !root.compact : Rectangle {
             width: 16px;
             height: parent.height;
             Image {
@@ -8479,7 +8494,7 @@ component SidebarItem inherits Rectangle {
             }
         }
         Text {
-            text: root.label;
+            text: root.compact ? root.compact-label : root.label;
             font-size: 12px;
             color: (root.kind == 6 || root.kind == 7)
                 ? Theme.foreground.with-alpha(0.6)
@@ -8701,6 +8716,8 @@ component SidebarSectionHeader inherits Rectangle {
     callback collapse-all();
     in property <int> section-code;
     in property <string> label;
+    in property <bool> compact: false;
+    in property <string> short-label;
     in property <bool> collapsed;
     in property <bool> favorite-actions: false;
     in property <bool> can-collapse: false;
@@ -8764,10 +8781,10 @@ component SidebarSectionHeader inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: root.compact ? 10px : 8px;
+        padding-right: root.compact ? 0px : 8px;
         spacing: 4px;
-        Image {
+        if !root.compact : Image {
             width: 10px;
             height: 10px;
             y: (parent.height - self.height) / 2;
@@ -8777,7 +8794,7 @@ component SidebarSectionHeader inherits Rectangle {
             colorize: Theme.foreground.with-alpha(header-touch.has-hover ? 0.7 : 0.4);
         }
         Text {
-            text: root.label;
+            text: root.compact ? root.short-label : root.label;
             font-size: 10px;
             font-weight: 700;
             letter-spacing: 0.5px;
@@ -8788,12 +8805,12 @@ component SidebarSectionHeader inherits Rectangle {
         }
         // The two Favorites actions precede the handle: this way it stays
         // at the same X, all the way to the right, across all four headers.
-        if root.favorite-actions : SidebarHeaderActionSlot {
+        if !root.compact && root.favorite-actions : SidebarHeaderActionSlot {
             icon: @image-url("../../assets/icons/plus.svg");
             tooltip: root.new-container-tooltip;
             clicked => { root.new-container(); }
         }
-        if root.favorite-actions : SidebarHeaderActionSlot {
+        if !root.compact && root.favorite-actions : SidebarHeaderActionSlot {
             icon: root.can-collapse
                 ? @image-url("../../assets/icons/chevron-up.svg")
                 : @image-url("../../assets/icons/chevron-down.svg");
@@ -8802,7 +8819,7 @@ component SidebarSectionHeader inherits Rectangle {
         }
         // 24px full-height slot: the 3x2-dot SVG is centered on both
         // axes and stays crisp regardless of the header's number of actions.
-        Rectangle {
+        if !root.compact : Rectangle {
             width: 24px;
             height: 30px;
             Image {
@@ -8829,6 +8846,8 @@ component Sidebar inherits Rectangle {
     in property <[SidebarPlace]> places;
     in property <int> section-code;
     in property <string> title;
+    in property <string> short-title;
+    in property <bool> compact: false;
     in property <bool> collapsed: false;
     in property <bool> header-visible: true;
     in property <bool> reorder-drag-active: false;
@@ -8856,6 +8875,8 @@ component Sidebar inherits Rectangle {
         if root.header-visible : SidebarSectionHeader {
             section-code: root.section-code;
             label: root.title;
+            short-label: root.short-title;
+            compact: root.compact;
             collapsed: root.collapsed;
             reorder-drag-active: root.reorder-drag-active;
             toggled => { root.section-toggled(); }
@@ -8873,6 +8894,12 @@ component Sidebar inherits Rectangle {
             vertical-stretch: 1;
             visible: !root.collapsed;
             min-height: 0px;
+            vertical-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
+            horizontal-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
             // Never taller than its own content, so the next section follows
             // immediately instead of hanging below an empty gap. Slint
             // geometry: item 30px + 2px of top padding.
@@ -8893,6 +8920,8 @@ component Sidebar inherits Rectangle {
                             : p.kind == 3 ? Strings.sidebar-trash
                             : (p.kind == 2 && p.label == "") ? Strings.sidebar-root
                             : p.label;
+                        compact: root.compact;
+                        compact-label: p.short-label;
                         draggable: p.path != ""
                             && (p.kind == 0 || p.kind == 1 || p.kind == 2 || p.kind == 4);
                         drag-active: root.item-drag-active;
@@ -8925,6 +8954,7 @@ component Sidebar inherits Rectangle {
 // the geometry only separates the two groups.
 component AddressRow inherits Rectangle {
     in property <PathNode> node;
+    in property <bool> compact: false;
     callback clicked();
     callback double-clicked();
 
@@ -8946,7 +8976,7 @@ component AddressRow inherits Rectangle {
 
     // The thread: a hairline per row, so consecutive rows join into one line
     // down the ancestry.
-    if root.on-thread : Rectangle {
+    if !root.compact && root.on-thread : Rectangle {
         x: 10px;
         y: 0px;
         // The current row only draws the upper half, leaving the dot the lower
@@ -8957,7 +8987,7 @@ component AddressRow inherits Rectangle {
     }
 
     // The current folder: a filled dot closing the thread.
-    if root.is-current : Rectangle {
+    if !root.compact && root.is-current : Rectangle {
         x: 7.5px;
         y: (parent.height - 5px) / 2;
         width: 5px;
@@ -8969,11 +8999,11 @@ component AddressRow inherits Rectangle {
     Text {
         // Text starts clear of the thread for every row on the flat list, so
         // ancestors, the current folder and its siblings share one left edge.
-        x: 10px + root.indent + 10px;
+        x: root.compact ? 6px : 10px + root.indent + 10px;
         y: 0px;
-        width: max(0px, parent.width - self.x - 8px);
+        width: max(0px, parent.width - self.x - (root.compact ? 0px : 8px));
         height: parent.height;
-        text: root.node.label;
+        text: root.compact ? root.node.short-label : root.node.label;
         color: root.is-current
             ? Theme.accent-background
             : Theme.foreground.with-alpha(root.dimmed ? 0.45 : 0.92);
@@ -9002,6 +9032,8 @@ component AddressSection inherits Rectangle {
     in property <[PathNode]> nodes;
     in property <int> section-code;
     in property <string> title;
+    in property <string> short-title;
+    in property <bool> compact: false;
     in property <bool> collapsed: false;
     in property <bool> header-visible: true;
     in property <bool> reorder-drag-active: false;
@@ -9041,6 +9073,8 @@ component AddressSection inherits Rectangle {
         if root.header-visible : SidebarSectionHeader {
             section-code: root.section-code;
             label: root.title;
+            short-label: root.short-title;
+            compact: root.compact;
             collapsed: root.collapsed;
             reorder-drag-active: root.reorder-drag-active;
             toggled => { root.section-toggled(); }
@@ -9052,6 +9086,12 @@ component AddressSection inherits Rectangle {
             vertical-stretch: 1;
             visible: !root.collapsed;
             min-height: 0px;
+            vertical-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
+            horizontal-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
             max-height: root.collapsed ? 0px : root.nodes.length * 26px;
             content-height: max(self.height, root.nodes.length * 26px);
             VerticalLayout {
@@ -9062,6 +9102,7 @@ component AddressSection inherits Rectangle {
                     padding-right: 4px;
                     address-row := AddressRow {
                         node: n;
+                        compact: root.compact;
                         clicked => {
                             // Setting the path is what arms the timer (it is
                             // bound to this being non-empty): no explicit start.
@@ -9086,6 +9127,7 @@ component AddressSection inherits Rectangle {
 // container / opens a favorite, handled by the parent via `activate`).
 component FavRow inherits Rectangle {
     in property <FavNode> node;
+    in property <bool> compact: false;
     in property <bool> selected;
     in property <int> row-index;                // position in the visible list
     in property <bool> drag-active;             // a reorder drag is in progress
@@ -9148,8 +9190,8 @@ component FavRow inherits Rectangle {
             && root.drag-target-index == root.row-index && root.drag-zone == 0 : Rectangle {
         y: 0;
         height: 2px;
-        x: root.indent;
-        width: parent.width - root.indent - 8px;
+        x: root.compact ? 4px : root.indent;
+        width: parent.width - self.x - (root.compact ? 4px : 8px);
         background: Theme.accent-background;
         border-radius: 1px;
     }
@@ -9157,8 +9199,8 @@ component FavRow inherits Rectangle {
             && root.drag-target-index == root.row-index && root.drag-zone == 2 : Rectangle {
         y: parent.height - 2px;
         height: 2px;
-        x: root.indent;
-        width: parent.width - root.indent - 8px;
+        x: root.compact ? 4px : root.indent;
+        width: parent.width - self.x - (root.compact ? 4px : 8px);
         background: Theme.accent-background;
         border-radius: 1px;
     }
@@ -9215,12 +9257,12 @@ component FavRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.indent;
-        padding-right: 8px;
-        spacing: 4px;
+        padding-left: root.compact ? 4px : root.indent;
+        padding-right: root.compact ? 0px : 8px;
+        spacing: root.compact ? 0px : 4px;
         alignment: start;
         // Chevron slot (16px) — shown only for a non-empty container.
-        Rectangle {
+        if !root.compact : Rectangle {
             width: 16px;
             height: parent.height;
             if root.node.is-container && root.node.has-children : Image {
@@ -9235,7 +9277,7 @@ component FavRow inherits Rectangle {
             }
         }
         // Icon slot (16px): folder (container, accent if expanded) / bookmark (favorite).
-        Rectangle {
+        if !root.compact : Rectangle {
             width: 16px;
             height: parent.height;
             Image {
@@ -9264,7 +9306,7 @@ component FavRow inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             Text {
-                text: root.node.label;
+                text: root.compact ? root.node.short-label : root.node.label;
                 font-size: 12px;
                 font-weight: root.node.is-container ? 600 : 400;
                 color: (root.node.is-container || root.node.available)
@@ -9281,6 +9323,8 @@ component FavRow inherits Rectangle {
 // "Favorites" panel: header (title + actions) + scrollable flattened tree.
 component FavPanel inherits Rectangle {
     in property <[FavNode]> nodes;
+    in property <bool> compact: false;
+    in property <string> short-title;
     in property <string> selected-id;
     in property <bool> drag-active;
     in property <int> drag-target-index;
@@ -9422,6 +9466,8 @@ component FavPanel inherits Rectangle {
         sec-header := SidebarSectionHeader {
             section-code: root.section-code;
             label: Strings.fav-title;
+            short-label: root.short-title;
+            compact: root.compact;
             collapsed: root.section-collapsed;
             favorite-actions: true;
             can-collapse: root.can-collapse;
@@ -9448,6 +9494,12 @@ component FavPanel inherits Rectangle {
             // `min-height: 0` neutralizes the ScrollView's minimum height so that
             // FavPanel can shrink down to just its header when collapsed.
             min-height: 0px;
+            vertical-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
+            horizontal-scrollbar-policy: root.compact
+                ? ScrollBarPolicy.always-off
+                : ScrollBarPolicy.as-needed;
             max-height: root.section-collapsed ? 0px : 100000px;
             // The content height, stated rather than inferred. `content-rect`
             // is a plain Rectangle pinned to the visible height, so nothing
@@ -9478,7 +9530,7 @@ component FavPanel inherits Rectangle {
             VerticalLayout {
                 padding: 6px;
                 spacing: 1px;
-                if root.nodes.length == 0 : Rectangle {
+                if !root.compact && root.nodes.length == 0 : Rectangle {
                     height: 120px;
                     VerticalLayout {
                         alignment: center;
@@ -9501,6 +9553,7 @@ component FavPanel inherits Rectangle {
                 }
                 for n[i] in root.nodes : FavRow {
                     node: n;
+                    compact: root.compact;
                     selected: n.id == root.selected-id;
                     row-index: i;
                     drag-active: root.drag-active;
@@ -9615,6 +9668,9 @@ component ActivityRail inherits Rectangle {
     callback open-settings();
     width: 48px;
     background: Theme.toolbar;
+    /// True while the pointer is over the empty lower part of the rail (below
+    /// the three buttons). Hovering it also expands the auto-collapsing sidebar.
+    out property <bool> blank-hovered: rail-hover.has-hover && rail-hover.mouse-y >= 127px;
     // Right thread only when NO panel is open (otherwise visual
     // continuity with the panel that shares the same background).
     if root.left-panel == 0 : Rectangle {
@@ -9622,6 +9678,15 @@ component ActivityRail inherits Rectangle {
         width: 1px;
         background: Tokens.hairline;
     }
+    rail-hover := TouchArea {
+        width: 100%;
+        height: 100%;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down
+                    && ev.button == PointerEventButton.left) {
+                Dismiss.serial += 1;
+            }
+        }
     VerticalLayout {
         padding-top: 4px;
         padding-bottom: 6px;
@@ -9656,6 +9721,7 @@ component ActivityRail inherits Rectangle {
         }
         // Spacer: takes up the bottom of the rail (buttons grouped at the top).
         Rectangle { vertical-stretch: 1; }
+    }
     }
 }
 
@@ -9777,6 +9843,10 @@ export component MainWindow inherits Window {
     /// (`GutterDoubleClick`: 0 = select all, 1 = go to the parent folder).
     in-out property <int> gutter-double-click-index: 0;
     callback gutter-double-click-changed(int);
+    in-out property <bool> auto-collapse-sidebar-enabled: false;
+    callback auto-collapse-sidebar-changed(bool);
+    in-out property <int> sidebar-collapse-delay-ms: 500;
+    callback sidebar-collapse-delay-changed(int);
     in-out property <int> default-item-arrangement-index: 0;
     callback default-item-arrangement-changed(int);
     in-out property <bool> default-show-hidden: false;
@@ -11087,6 +11157,47 @@ export component MainWindow inherits Window {
     // Open left panel: 0 collapsed · 1 Places · 2 Favorites.
     in-out property <int> left-panel: 1;
     in-out property <length> sidebar-width: 210px;
+    // Auto-collapse state. `sidebar-compact` is the visual state: while true
+    // the sidebar is only 38px wide and shows first characters. The remembered
+    // `sidebar-width` is never overwritten by the compact width.
+    in-out property <bool> sidebar-compact: false;
+    property <length> sidebar-compact-width: 38px;
+    // True while the hold-to-expand shortcut is down. Keeps the sidebar at its
+    // remembered width until the key is released, then the usual delay applies.
+    in-out property <bool> sidebar-key-held: false;
+    property <int> window-activation-count: WindowFocus.activations;
+    changed window-activation-count => {
+        // A release can be lost when the window loses focus; do not leave the
+        // sidebar held open after the user comes back.
+        root.sidebar-key-held = false;
+    }
+    property <length> sidebar-visible-width:
+        root.left_panel == 1
+            ? (root.sidebar-compact ? root.sidebar-compact-width : root.sidebar-width)
+            : 0px;
+    // The hover probe wraps the sidebar content; the 6px resize grip is a
+    // sibling, so include it too. The grip only accepts input while expanded.
+    // The empty lower part of the activity rail also expands the sidebar.
+    property <bool> sidebar-hovered:
+        root.left_panel == 1
+            && (sidebar-hover-probe.has-hover
+                || sb-resize.has-hover
+                || sb-resize.pressed
+                || activity-rail.blank-hovered);
+    changed sidebar-hovered => {
+        if (root.auto-collapse-sidebar-enabled && root.sidebar-hovered) {
+            root.sidebar-compact = false;
+        }
+    }
+    changed auto-collapse-sidebar-enabled => {
+        if (root.auto-collapse-sidebar-enabled) {
+            if (!root.sidebar-hovered && !root.sidebar-key-held) {
+                root.sidebar-compact = true;
+            }
+        } else {
+            root.sidebar-compact = false;
+        }
+    }
     callback sidebar-place-clicked(string, int);   // (path, kind)
     callback place-open-new-tab(string, int);      // (path, kind) → new tab (active view)
     // A navigable location dropped on a tab gap or onto a panel. Favorite ids
@@ -11691,6 +11802,14 @@ export component MainWindow inherits Window {
         if (id == "save-workspace") { root.ws-save-current(); return; }
         if (id == "open-settings") { root.settings-open = true; return; }
         if (id == "open-workspaces") { root.workspaces-open = true; return; }
+        // Hold to peek: active only while the key is down.
+        if (id == "hold-expand-sidebar") {
+            if (root.auto-collapse-sidebar-enabled && root.left_panel == 1) {
+                root.sidebar-key-held = true;
+                root.sidebar-compact = false;
+            }
+            return;
+        }
         // The nine workspace slots are ids that differ only by their digit,
         // which the bridge reads. Listing them here would be nine lines saying
         // the same thing, and an id matching nothing simply does nothing.
@@ -11739,6 +11858,15 @@ export component MainWindow inherits Window {
         // Ctrl key tracking: reflects the modifier on every key
         // → Ctrl+wheel = zoom entries (see PanelTile.scroll-event).
         key-released(event) => {
+            // End a hold-to-expand gesture on the first non-modifier release.
+            // This also covers a combination whose modifier is released first,
+            // and a release that arrives after the window was reactivated.
+            if (root.sidebar-key-held
+                    && event.text != Key.Control && event.text != Key.Shift
+                    && event.text != Key.Alt && event.text != Key.Meta
+                    && event.text != Key.AltGr) {
+                root.sidebar-key-held = false;
+            }
             if (event.text == Key.Control) { root.ctrl-down = false; }
             if (event.text == Key.Shift) { root.shift-down = false; }
             if (event.text == Key.Space) { root.folder-open-drag-active = false; }
@@ -11963,7 +12091,7 @@ export component MainWindow inherits Window {
 
                 // Always-visible vertical activity rail. Side panel toggle
                 // at the top; system actions (Workspaces, Settings) at the bottom.
-                ActivityRail {
+                activity-rail := ActivityRail {
                     left-panel: root.left-panel;
 
                     shortcuts: root.menu-shortcuts;
@@ -11979,7 +12107,7 @@ export component MainWindow inherits Window {
                 // keeps one instance per section and only varies their rank.
                 // Favorites absorbs the available height up to its cap and scrolls.
                 left-column := Rectangle {
-                    width: root.left-panel == 1 ? root.sidebar-width : 0px;
+                    width: root.sidebar-visible-width;
                     visible: root.left-panel == 1;
                     background: Theme.toolbar;
                     // Full-height right thread (also covers the spacer's area
@@ -11992,6 +12120,18 @@ export component MainWindow inherits Window {
                     }
                     // SINGLE local reference frame for the grid and its drop line:
                     // no mixing of absolute coordinates between containers.
+                    // Hover probe as an ancestor: rows have their own TouchAreas
+                    // on top, but the filter pass still raises this area's
+                    // has-hover, so the whole column is covered.
+                    sidebar-hover-probe := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down
+                                    && ev.button == PointerEventButton.left) {
+                                Dismiss.serial += 1;
+                            }
+                        }
                     sidebar-stack := Rectangle {
                         width: 100%;
                         height: 100%;
@@ -12006,10 +12146,12 @@ export component MainWindow inherits Window {
                             row: root.sidebar-section-rank(0);
                             col: 0;
                             places: root.sidebar-places-drives;
+                            compact: root.sidebar-compact;
+                            short-title: Strings.sidebar-drives-short;
 
                             // Only this section carries capacity gauges, so it
                             // is the only one that needs the panel's width.
-                            panel-width: root.sidebar-width;
+                            panel-width: root.sidebar-visible-width;
                             section-code: 0;
                             title: Strings.sidebar-drives;
                             collapsed: root.sidebar-drives-collapsed;
@@ -12037,6 +12179,8 @@ export component MainWindow inherits Window {
                             row: root.sidebar-section-rank(4);
                             col: 0;
                             nodes: root.sidebar-path-nodes;
+                            compact: root.sidebar-compact;
+                            short-title: Strings.sidebar-path-short;
 
                             section-code: 4;
                             title: Strings.sidebar-path;
@@ -12056,6 +12200,8 @@ export component MainWindow inherits Window {
                             row: root.sidebar-section-rank(1);
                             col: 0;
                             places: root.sidebar-places-shortcuts;
+                            compact: root.sidebar-compact;
+                            short-title: Strings.sidebar-shortcuts-short;
 
                             section-code: 1;
                             title: Strings.sidebar-shortcuts;
@@ -12083,6 +12229,8 @@ export component MainWindow inherits Window {
                         fav-panel := FavPanel {
                             row: root.sidebar-section-rank(2);
                             col: 0;
+                            compact: root.sidebar-compact;
+                            short-title: Strings.fav-title-short;
                             // The very condition that hides the column. A
                             // hidden tree must accept nothing, and its frame
                             // cannot say so on its own.
@@ -12189,6 +12337,8 @@ export component MainWindow inherits Window {
                             row: root.sidebar-section-rank(3);
                             col: 0;
                             places: root.sidebar-places-network;
+                            compact: root.sidebar-compact;
+                            short-title: Strings.sidebar-network-short;
 
                             section-code: 3;
                             title: Strings.sidebar-network;
@@ -12219,6 +12369,7 @@ export component MainWindow inherits Window {
                             row: 4;
                             col: 0;
                             places: root.sidebar-places-trash;
+                            compact: root.sidebar-compact;
 
                             section-code: -1;
                             title: "";
@@ -12253,18 +12404,20 @@ export component MainWindow inherits Window {
                             background: Theme.accent-background;
                         }
                     }
+                    }
                 }
 
                 // Left panel resize grip (horizontal drag).
                 // Absolute delta since the start of the drag → no drift.
-                if root.left-panel != 0 : Rectangle {
-                    width: 6px;
+                sidebar-grip := Rectangle {
+                    width: root.left-panel == 1 ? 6px : 0px;
                     property <length> start-w;
                     property <length> start-x;
                     background: sb-resize.has-hover || sb-resize.pressed
                         ? Theme.accent-background.with-alpha(0.45)
                         : transparent;
                     sb-resize := TouchArea {
+                        enabled: root.left_panel == 1 && !root.sidebar-compact;
                         mouse-cursor: ew-resize;
                         pointer-event(ev) => {
                             if (ev.kind == PointerEventKind.down
@@ -15469,6 +15622,78 @@ export component MainWindow inherits Window {
                                     CheckBox {
                                         checked <=> root.compact-preview-rows-enabled;
                                         toggled => { root.compact-preview-rows-changed(self.checked); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Auto-collapsing "Places" sidebar: when enabled, the
+                        // sidebar shrinks to a first-character strip while the
+                        // pointer is away. The delay input sits under the
+                        // checkbox and is only active while the feature is on.
+                        Rectangle {
+                            background: Theme.alternate-background.with-alpha(0.5);
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        Text {
+                                            text: Strings.settings-auto-collapse-sidebar-label;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            color: Theme.foreground;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: Strings.settings-auto-collapse-sidebar-hint;
+                                            font-size: 11px;
+                                            color: Theme.foreground.with-alpha(0.55);
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    CheckBox {
+                                        checked <=> root.auto-collapse-sidebar-enabled;
+                                        toggled => {
+                                            root.auto-collapse-sidebar-changed(self.checked);
+                                        }
+                                    }
+                                }
+                                Rectangle { height: 1px; background: Theme.border; }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        Text {
+                                            text: Strings.settings-sidebar-collapse-delay-label;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            color: Theme.foreground;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: Strings.settings-sidebar-collapse-delay-hint;
+                                            font-size: 11px;
+                                            color: Theme.foreground.with-alpha(0.55);
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    SpinBox {
+                                        width: 96px;
+                                        minimum: 0;
+                                        maximum: 2000;
+                                        enabled: root.auto-collapse-sidebar-enabled;
+                                        value <=> root.sidebar-collapse-delay-ms;
+                                        edited(v) => {
+                                            root.sidebar-collapse-delay-changed(v);
+                                        }
                                     }
                                 }
                             }
@@ -18767,6 +18992,20 @@ export component MainWindow inherits Window {
             interval: root.notice-duration;
             running: root.notice-text != "";
             triggered => { root.notice-text = ""; }
+        }
+        // Auto-collapse the sidebar after the pointer has stayed outside for
+        // the configured delay. The condition drops once compact or hovered,
+        // so this single declarative timer cannot re-fire.
+        Timer {
+            interval: root.sidebar-collapse-delay-ms <= 0
+                ? 1ms
+                : root.sidebar-collapse-delay-ms * 1ms;
+            running: root.auto-collapse-sidebar-enabled
+                && root.left_panel == 1
+                && !root.sidebar-hovered
+                && !root.sidebar-key-held
+                && !root.sidebar-compact;
+            triggered => { root.sidebar-compact = true; }
         }
         // Auto-expand: a collapsed container hovered during a drag
         // expands after a short delay (in-place insertion on the bridge side → the ongoing

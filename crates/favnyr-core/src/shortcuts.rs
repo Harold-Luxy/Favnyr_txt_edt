@@ -330,6 +330,13 @@ pub const ACTIONS: &[ActionDef] = &[
         group: ActionGroup::App,
         default: "Ctrl+Q",
     },
+    // Hold-to-peek for the auto-collapsing sidebar. B for "bar"; the
+    // combination is free, and the action only lasts while the key is down.
+    ActionDef {
+        id: "hold-expand-sidebar",
+        group: ActionGroup::App,
+        default: "Ctrl+Shift+B",
+    },
     // One action per keyboard slot. The slot belongs to the workspace, not to
     // the shortcut, so these nine stay fixed while what they load changes with
     // the slots the user hands out.

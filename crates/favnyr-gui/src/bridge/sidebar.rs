@@ -14,6 +14,11 @@
 
 use super::*;
 
+/// First character shown while the sidebar is auto-collapsed.
+fn first_char_label(label: &str) -> String {
+    label.chars().next().map(String::from).unwrap_or_default()
+}
+
 /// Eject operation requested from the drive menu.
 #[derive(Clone, Copy)]
 pub(super) enum EjectOp {
@@ -220,8 +225,17 @@ pub(super) fn refresh_sidebar(window: &MainWindow, state: &AppState) {
     }
     let place_item = |p: places::Place| -> SidebarPlace {
         let space = drive_space_ui(&p, lang);
+        let compact_text = match p.kind {
+            PlaceKind::Home => i18n::tr(lang, "sidebar_home").to_string(),
+            PlaceKind::Trash => i18n::tr(lang, "sidebar_trash").to_string(),
+            PlaceKind::Drive if p.name.is_empty() => {
+                i18n::tr(lang, "sidebar_root").to_string()
+            }
+            _ => p.name.clone(),
+        };
         SidebarPlace {
             label: p.name.into(),
+            short_label: first_char_label(&compact_text).into(),
             // A volume that is not mounted has no path yet. Like a portable
             // device, it travels as the handle its own backend understands —
             // here the block device that would be mounted — and `kind` tells
@@ -291,6 +305,7 @@ pub(super) fn refresh_sidebar(window: &MainWindow, state: &AppState) {
         let mut drives = filesystem_drives;
         for (label, handle) in portable_devices() {
             drives.push(SidebarPlace {
+                short_label: first_char_label(&label).into(),
                 label: label.into(),
                 path: handle.into(),
                 kind: 5,
@@ -415,8 +430,10 @@ pub(super) fn path_label(path: &Path) -> String {
 }
 
 pub(super) fn path_tree_node(path: &Path, depth: i32, role: i32, available: bool) -> crate::PathNode {
+    let label = path_label(path);
     crate::PathNode {
-        label: path_label(path).into(),
+        short_label: first_char_label(&label).into(),
+        label: label.into(),
         path: path.display().to_string().into(),
         depth,
         role,
@@ -583,6 +600,7 @@ pub(super) fn flat_to_favnode(
     let mut node = FavNode {
         id: f.id.clone().into(),
         label: f.name.clone().into(),
+        short_label: first_char_label(&f.name).into(),
         path: f.path.clone().into(),
         is_container: f.is_container,
         depth: f.depth,
