@@ -18,7 +18,7 @@ Manbo 是一个 Rust + Slint 写的 Windows 便携文件浏览器，从
 
 Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不联网。
 
-**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Manbo-v0.4.0-windows-x86_64.exe`，双击即用）
+**下载**：[最新版本](https://github.com/Harold-Luxy/Manbo/releases/latest)（`Manbo-v0.4.0-windows-x86_64.exe`，双击即用）
 
 ## 相对原版新增的功能
 
@@ -151,7 +151,7 @@ here; Manbo mainly adds **text editing, path navigation, and a configurable grou
 
 Windows x86_64, single portable executable: no installer, no admin rights, no network access.
 
-**Download**: [latest release](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)
+**Download**: [latest release](https://github.com/Harold-Luxy/Manbo/releases/latest)
 (`Manbo-v0.4.0-windows-x86_64.exe`, run it directly).
 
 ## What Manbo adds to upstream
