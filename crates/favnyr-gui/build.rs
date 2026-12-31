@@ -20,11 +20,13 @@ fn main() {
     // build; the exe then ships without an embedded icon.
     #[cfg(windows)]
     {
-        println!("cargo:rerun-if-changed=assets/favnyr.ico");
+        println!("cargo:rerun-if-changed=assets/manbo.ico");
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("assets/favnyr.ico");
+        res.set_icon("assets/manbo.ico");
+        res.set("ProductName", "Manbo");
+        res.set("FileDescription", "Manbo");
         if let Err(e) = res.compile() {
-            println!("cargo:warning=failed to embed the icon (favnyr.ico): {e}");
+            println!("cargo:warning=failed to embed the icon (manbo.ico): {e}");
         }
     }
 }

@@ -1,6 +1,8 @@
+Manbo 是 fork 自 [GlitchAwakened/Favnyr](https://github.com/GlitchAwakened/Favnyr) 仓库的项目，基于上游 Favnyr v0.3.6，与上游无官方关联。
+
 <a name="top"></a>
 
-# Favnyr036_hl
+# Manbo
 
 **中文** ｜ [English](#english)
 
@@ -10,16 +12,17 @@
 
 ## 简介
 
-基于 [Favnyr v0.3.6](https://github.com/GlitchAwakened/Favnyr) 的定制版本 —— 一个 Rust + Slint 写的
-Windows 便携文件浏览器。在保留原版全部功能的基础上，主要补了**文本编辑、路径导航、分组自定义**这几块。
+Manbo 是一个 Rust + Slint 写的 Windows 便携文件浏览器，从
+[Favnyr v0.3.6](https://github.com/GlitchAwakened/Favnyr) fork 而来。在保留原版全部功能的基础上，
+主要补了**文本编辑、路径导航、分组自定义**这几块。
 
 Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不联网。
 
-**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Favnyr036_hl-v0.3.1-windows-x86_64.exe`，双击即用）
+**下载**：[最新版本](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)（`Manbo-v0.4.0-windows-x86_64.exe`，双击即用）
 
 ## 相对原版新增的功能
 
-以下每一项在上游 **Favnyr v0.3.6** 中都不存在，是本定制版自己加的。原版的功能一个都没删、没改叫法。
+以下每一项在上游 **Favnyr v0.3.6** 中都不存在，是 Manbo 自己加的。原版的功能一个都没删、没改叫法。
 
 ### 1. 文本编辑视图
 
@@ -122,7 +125,7 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 ## 与原版的区别
 
 - **只增不减**：原版的所有功能（多标签、分屏、工作区、收藏夹、虚拟滚动、缩略图、压缩包、属性面板等）全部保留，
-  本定制版是在其之上叠加，没有替换也没有移除任何入口。
+  Manbo 是在其之上叠加，没有替换也没有移除任何入口。
 - **改动的默认行为**：拖到文件夹上默认执行「移动」而不是弹菜单（`Ctrl+Shift` 拖仍可弹出菜单）；`Ctrl+Z` 从「恢复上次删除」升级为完整撤销；`Ctrl+V` 粘贴遇到同名项目时自动改名而不是弹冲突窗口（拖动、拖入和解压仍按原规则弹窗）。撤销与「粘贴并改名」的快捷键可在设置中改绑。
 
 改动明细见 [CHANGELOG.md](CHANGELOG.md)。
@@ -131,7 +134,7 @@ Windows x86_64 单文件绿色版，无需安装、无需管理员权限、不�
 
 GNU General Public License v3.0 or later（与上游一致）。
 
-本构建为自行编译的非官方版本，与上游项目无官方关联。
+Manbo 为自行编译的非官方版本，与上游项目无官方关联。
 
 [↑ 回到顶部](#top) ｜ [English](#english)
 
@@ -141,18 +144,19 @@ GNU General Public License v3.0 or later（与上游一致）。
 
 ## Introduction
 
-A customized build of [Favnyr v0.3.6](https://github.com/GlitchAwakened/Favnyr) — a portable
-Windows file browser written in Rust + Slint. Everything the original does is still here; this
-build mainly adds **text editing, path navigation, and a configurable group order**.
+Manbo is a fork of the [GlitchAwakened/Favnyr](https://github.com/GlitchAwakened/Favnyr)
+repository — a portable Windows file browser written in Rust + Slint, based on upstream
+Favnyr v0.3.6 and not affiliated with the upstream project. Everything the original does is still
+here; Manbo mainly adds **text editing, path navigation, and a configurable group order**.
 
 Windows x86_64, single portable executable: no installer, no admin rights, no network access.
 
 **Download**: [latest release](https://github.com/Harold-Luxy/Favnyr_txt_edt/releases/latest)
-(`Favnyr036_hl-v0.3.1-windows-x86_64.exe`, run it directly).
+(`Manbo-v0.4.0-windows-x86_64.exe`, run it directly).
 
-## What this build adds to upstream
+## What Manbo adds to upstream
 
-None of the following exists in **Favnyr v0.3.6**; each one is this fork's own work. No upstream
+None of the following exists in **Favnyr v0.3.6**; each one is Manbo's own work. No upstream
 feature was removed or renamed.
 
 ### 1. Text editor view
@@ -270,7 +274,7 @@ after a delay. Hovering the blank area below the activity-rail buttons also expa
 ## Differences from upstream
 
 - **Additions only**: every upstream feature (tabs, split views, workspaces, favorites, virtual
-  scrolling, thumbnails, archives, the properties panel…) is still there. This build layers on top —
+  scrolling, thumbnails, archives, the properties panel…) is still there. Manbo layers on top —
   nothing was replaced and no entry point was removed.
 - **Changed default behaviours**: dragging onto a folder moves instead of asking (`Ctrl+Shift` + drag
   still opens the menu); `Ctrl+Z` is a full undo instead of "restore the last deleted item"; `Ctrl+V`

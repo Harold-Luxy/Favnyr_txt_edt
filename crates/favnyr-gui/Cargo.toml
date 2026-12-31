@@ -69,8 +69,8 @@ windows-collections = { version = "0.3.2", default-features = false, features = 
 [build-dependencies]
 slint-build = { workspace = true }
 
-# Embeds the application icon (assets/favnyr.ico, derived from the SVG) into
-# favnyr.exe via a Win32 resource (RT_GROUP_ICON). Native Windows build only
+# Embeds the application icon (assets/manbo.ico) into favnyr.exe via a Win32
+# resource (RT_GROUP_ICON). Native Windows build only
 # (build scripts run on the host → cfg = host); uses rc.exe from the Windows
 # SDK shipped with the MSVC toolchain.
 [target.'cfg(windows)'.build-dependencies]

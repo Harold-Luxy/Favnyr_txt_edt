@@ -3969,6 +3969,9 @@ component EmbeddedEditorPanel inherits Rectangle {
     in property <bool> dirty: false;
     // Current buffer. Two-way with the edit box below.
     in-out property <string> text: "";
+    // Effective "View text size" for the editor body. The title bar keeps the
+    // regular interface scale; only the editable text follows this setting.
+    in property <length> text-font-size: 13px;
     // The file behind this view could not be read (deleted, renamed, moved).
     // Same contract as a folder view's "not found": the view stays, names what
     // is missing, and closing it is the way out.
@@ -4253,7 +4256,7 @@ component EmbeddedEditorPanel inherits Rectangle {
             // no horizontal scrolling is possible any more — the whole line is
             // always reachable by scrolling vertically.
             wrap: word-wrap;
-            font-size: 14px;
+            font-size: root.text-font-size;
             edited => { root.text-changed(editor.text); }
             key-pressed(event) => {
                 // Ctrl+S writes through the bridge, which owns the file. The
@@ -7643,6 +7646,7 @@ component PanelComponent inherits Rectangle {
         height: 100%;
         file-path: root.view.editor-file;
         file-title: root.view.title;
+        text-font-size: (root.view-text-font-size-override ? root.view-text-font-size : 13) * 1px;
         active: root.active;
         can-close: root.can-close;
         dirty: root.view.editor-dirty;
@@ -9798,7 +9802,7 @@ export component MainWindow inherits Window {
     default-font-family: root.interface-font-family;
     title: root.window-title;
     // Application icon (title bar / taskbar / Alt-Tab).
-    icon: @image-url("../../assets/favnyr.svg");
+    icon: @image-url("../../assets/manbo.png");
     // Window background = theme's channel color (otherwise the Fluent default would reappear).
     background: Theme.background;
 

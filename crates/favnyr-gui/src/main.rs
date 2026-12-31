@@ -17,7 +17,7 @@
 )]
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use slint::ComponentHandle;
@@ -76,6 +76,10 @@ enum StartupRequest {
         tab_bar_mode: u8,
     },
     DetachedState(detached_view::DetachedView),
+    /// Everything's "Open Path" command: open the item's parent folder in a
+    /// new tab of an existing Favnyr window. With no window open, the helper
+    /// becomes a fresh window on that parent folder instead.
+    OpenPath { path: PathBuf },
     /// Desktop launch: one folder per argument, opened as tabs in a new window.
     Folders(Vec<PathBuf>),
     InvalidLocation(OsString),
@@ -157,6 +161,15 @@ fn parse_startup_request(args: impl IntoIterator<Item = OsString>) -> StartupReq
         };
     }
 
+    if first == "--open-path" {
+        return match args.next().filter(|path| !path.is_empty()) {
+            Some(path) => StartupRequest::OpenPath {
+                path: PathBuf::from(path),
+            },
+            None => StartupRequest::Normal,
+        };
+    }
+
     // `--` allows a folder name starting with an option marker. Unrecognized
     // options are rejected rather than opened as unrelated relative paths.
     let positional_only = first == "--";
@@ -185,6 +198,14 @@ fn parse_startup_request(args: impl IntoIterator<Item = OsString>) -> StartupReq
     } else {
         StartupRequest::Folders(dirs)
     }
+}
+
+/// Folder to show for an `--open-path` fallback when no Favnyr window is open.
+fn open_path_folder(path: &Path) -> PathBuf {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 fn restore_session(config: Config) -> bridge::AppState {
@@ -397,6 +418,20 @@ fn install_console_ctrl_handler(window: &MainWindow) {
 
 fn main() -> Result<()> {
     let t_start = std::time::Instant::now();
+    // Everything's "Open Path" runs this executable as a short-lived helper.
+    // Handle it before logging and Slint start: the helper must not truncate
+    // the running window's log, and it should exit as soon as the request is
+    // delivered. If no Favnyr window is open, fall through to a normal window
+    // on the item's parent folder.
+    let mut startup = parse_startup_request(std::env::args_os().skip(1));
+    if let StartupRequest::OpenPath { path } = &startup {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+        if crate::winmsg::deliver_open_path(&path) {
+            return Ok(());
+        }
+        let folder = open_path_folder(&path);
+        startup = StartupRequest::Folders(vec![folder]);
+    }
     // Software rasteriser — the only renderer this build ships. femtovg (GL)
     // was removed from the feature list: nothing in the application calls GL,
     // and on a machine whose driver is emulated it is slower than this path
@@ -416,7 +451,6 @@ fn main() -> Result<()> {
 
     // Public arguments are folder paths or local file URIs, one per tab.
     // Parsing performs no filesystem probes.
-    let startup = parse_startup_request(std::env::args_os().skip(1));
     let mut invalid_location = None;
     let (startup_dirs, detached_pos, startup_tab_bar, detached_settings) = match startup {
         StartupRequest::Normal => (None, None, 0, None),
@@ -446,6 +480,9 @@ fn main() -> Result<()> {
             packet.view.tab_bar_mode,
             Some(packet.view),
         ),
+        StartupRequest::OpenPath { .. } => {
+            unreachable!("open-path is resolved before startup")
+        }
     };
     // Desktop launchers can pass "." with the target folder as their working
     // directory. Absolutize without canonicalizing or blocking on network I/O.
@@ -716,6 +753,38 @@ mod tests {
         assert_eq!(
             parse_startup_request([OsString::from("--"), OsString::from("--detached-tab")]),
             StartupRequest::Folders(vec![PathBuf::from("--detached-tab")])
+        );
+    }
+
+    #[test]
+    fn startup_open_path_targets_the_requested_item() {
+        assert_eq!(
+            parse_startup_request([
+                OsString::from("--open-path"),
+                OsString::from("folder01/file01.txt"),
+            ]),
+            StartupRequest::OpenPath {
+                path: PathBuf::from("folder01/file01.txt"),
+            }
+        );
+        // No path: fall back to an ordinary window rather than failing.
+        assert_eq!(
+            parse_startup_request([OsString::from("--open-path")]),
+            StartupRequest::Normal
+        );
+    }
+
+    #[test]
+    fn open_path_fallback_shows_the_items_folder_or_the_root_itself() {
+        assert_eq!(
+            open_path_folder(Path::new("/folder01/file01.txt")),
+            PathBuf::from("/folder01")
+        );
+        assert_eq!(open_path_folder(Path::new("/")), PathBuf::from("/"));
+        // A relative single-component path has an empty parent; keep the path.
+        assert_eq!(
+            open_path_folder(Path::new("folder01")),
+            PathBuf::from("folder01")
         );
     }
 

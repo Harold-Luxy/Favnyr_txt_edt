@@ -1116,7 +1116,7 @@ mod tests {
     #[test]
     fn every_language_loads_and_has_app_title() {
         for &lang in Lang::all() {
-            assert_eq!(tr(lang, "app_title"), "Favnyr036_hl", "{lang:?}");
+            assert_eq!(tr(lang, "app_title"), "Manbo", "{lang:?}");
         }
     }
 

@@ -1,6 +1,8 @@
 //! Cross-instance IPC for Favnyr (Windows) — **tab transfer via
-//! drag-and-drop between two Favnyr windows**. No dependency added:
-//! raw FFI to `user32` / `comctl32` (system DLLs), like `places.rs`.
+//! drag-and-drop between two Favnyr windows**, plus one-shot requests from
+//! external launchers (the Everything "Open Path" command) to open a folder in
+//! a new tab. No dependency added: raw FFI to `user32` / `comctl32` (system
+//! DLLs), like `places.rs`.
 //!
 //! Principle: each instance MARKS its window (`SetPropW`) and SUBCLASSES it
 //! (`SetWindowSubclass`) to intercept `WM_COPYDATA`. On drop, the SOURCE
@@ -61,7 +63,13 @@ mod imp {
             cb: unsafe extern "system" fn(Hwnd, isize) -> i32,
             lparam: isize,
         ) -> i32;
+        fn EnumWindows(
+            cb: Option<unsafe extern "system" fn(Hwnd, isize) -> i32>,
+            lparam: isize,
+        ) -> i32;
         fn IsWindowVisible(hwnd: Hwnd) -> i32;
+        fn IsIconic(hwnd: Hwnd) -> i32;
+        fn ShowWindow(hwnd: Hwnd, cmd: i32) -> i32;
         fn GetWindow(hwnd: Hwnd, cmd: u32) -> Hwnd;
         // Cross-instance hover: ASYNCHRONOUS (fire-and-forget) → adds no
         // latency to the source's drag (unlike SendMessage).
@@ -180,6 +188,14 @@ mod imp {
     /// message is ignored. Nothing crashes, and mismatched builds are not
     /// expected to run side by side.
     const PROTO_TAB_V1: usize = 0x46_56_4E_01; // "FVN", for FAVNYR, + version 1
+    /// One-shot request from a launcher (Everything's "Open Path" command) to
+    /// open a path in a new tab of an already-running Favnyr window. Version 2
+    /// keeps it separate from a serialized tab payload: an old receiver ignores
+    /// it instead of trying to parse a path as a transferred tab.
+    const PROTO_OPEN_PATH_V1: usize = 0x46_56_4E_02; // "FVN", for FAVNYR, + version 2
+    /// `ShowWindow` command used to bring a minimized target back before
+    /// focusing it.
+    const SW_RESTORE: i32 = 9;
     const SMTO_BLOCK: u32 = 0x0001;
     const SMTO_ABORTIFHUNG: u32 = 0x0002;
     const SEND_TIMEOUT_MS: u32 = 2000;
@@ -205,6 +221,8 @@ mod imp {
     pub enum Incoming {
         /// Tab DROPPED (serialized payload) → insert it.
         Transfer(String),
+        /// A launcher asked for this window to open a path in a new tab.
+        OpenPath(String),
         /// HOVER in progress at SCREEN point `(x, y)` (physical) → insertion preview.
         Hover(i32, i32),
         /// End of hover (cursor left / drag ended elsewhere) → clear the preview.
@@ -416,7 +434,7 @@ mod imp {
                 // Only payloads marked with OUR protocol are processed: a
                 // WM_COPYDATA from a third-party application passes through to
                 // DefSubclassProc.
-                if cds.dw_data != PROTO_TAB_V1 {
+                if cds.dw_data != PROTO_TAB_V1 && cds.dw_data != PROTO_OPEN_PATH_V1 {
                     return DefSubclassProc(hwnd, msg, wparam, lparam);
                 }
                 if !cds.lp_data.is_null() && cds.cb_data > 0 {
@@ -425,7 +443,11 @@ mod imp {
                     let s = String::from_utf8_lossy(bytes).into_owned();
                     // DEFERRED processing on the UI thread (immediate return → the
                     // source isn't left blocked in its synchronous SendMessage).
-                    dispatch(Incoming::Transfer(s));
+                    if cds.dw_data == PROTO_TAB_V1 {
+                        dispatch(Incoming::Transfer(s));
+                    } else {
+                        dispatch(Incoming::OpenPath(s));
+                    }
                 }
                 return 1; // TRUE = message handled
             }
@@ -551,6 +573,65 @@ mod imp {
         }
     }
 
+    /// First visible marked Favnyr window in top-level Z order. `EnumWindows`
+    /// walks top-level windows from the foreground backwards, so this is the
+    /// most recently active Favnyr window when more than one is open.
+    pub fn find_open_window() -> Option<isize> {
+        unsafe extern "system" fn find_open_cb(hwnd: Hwnd, lparam: isize) -> i32 {
+            if unsafe {
+                IsWindowVisible(hwnd) != 0 && GetPropW(hwnd, prop_name().as_ptr()) != 0
+            } {
+                unsafe { *(lparam as *mut Hwnd) = hwnd };
+                return 0;
+            }
+            1
+        }
+        let mut hwnd: Hwnd = 0;
+        unsafe {
+            EnumWindows(Some(find_open_cb), &mut hwnd as *mut Hwnd as isize);
+        }
+        (hwnd != 0).then_some(hwnd)
+    }
+
+    /// Sends a one-shot open-path request to the most recently active Favnyr
+    /// window. `false` means no target window is open or the request could not
+    /// be delivered; callers then fall back to opening a fresh window.
+    pub fn deliver_open_path(path: &std::path::Path) -> bool {
+        let Some(target) = find_open_window() else {
+            return false;
+        };
+        let payload = path.to_string_lossy();
+        if payload.is_empty() {
+            return false;
+        }
+        let bytes = payload.as_bytes();
+        let cds = CopyDataStruct {
+            dw_data: PROTO_OPEN_PATH_V1,
+            cb_data: bytes.len() as u32,
+            lp_data: bytes.as_ptr() as *const core::ffi::c_void,
+        };
+        unsafe {
+            let mut lresult: usize = 0;
+            let rc = SendMessageTimeoutW(
+                target,
+                WM_COPYDATA,
+                0,
+                &cds as *const CopyDataStruct as isize,
+                SMTO_BLOCK | SMTO_ABORTIFHUNG,
+                SEND_TIMEOUT_MS,
+                &mut lresult,
+            );
+            if rc == 0 || lresult != 1 {
+                return false;
+            }
+            if IsIconic(target) != 0 {
+                ShowWindow(target, SW_RESTORE);
+            }
+            SetForegroundWindow(target);
+        }
+        true
+    }
+
     /// Sends the payload (UTF-8) to the target window and brings it to the
     /// foreground. `true` ONLY if the target PROCESSED the message (LRESULT of
     /// our subclassed proc) — the caller only removes the source tab in that
@@ -592,6 +673,7 @@ mod imp {
     #[allow(dead_code)]
     pub enum Incoming {
         Transfer(String),
+        OpenPath(String),
         Hover(i32, i32),
         HoverEnd,
         DevicesChanged,
@@ -614,6 +696,9 @@ mod imp {
     pub fn send(_target: isize, _payload: &str) -> bool {
         false
     }
+    pub fn deliver_open_path(_path: &std::path::Path) -> bool {
+        false
+    }
     pub fn hover(_target: isize, _x: i32, _y: i32) {}
     pub fn hover_end(_target: isize) {}
     // `self_hwnd` / `client_to_screen` / `screen_to_client` / `focus_self`: no
@@ -623,6 +708,6 @@ mod imp {
     // as the fallback directly in the bridge (`window_logical_to_screen`, etc.).
 }
 
-pub use imp::{Incoming, hover, hover_end, init, send, target_at};
+pub use imp::{Incoming, deliver_open_path, hover, hover_end, init, send, target_at};
 #[cfg(windows)]
 pub use imp::{client_to_screen, focus_self, screen_to_client, self_hwnd};

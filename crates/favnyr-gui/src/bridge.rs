@@ -1319,6 +1319,9 @@ pub fn install(window: &MainWindow, state: AppState) {
                         // the drop point then clears the preview).
                         on_tab_received(&w, &tab_state, &payload);
                     }
+                    crate::winmsg::Incoming::OpenPath(path) => {
+                        open_external_path(&w, &tab_state, &path);
+                    }
                     // Hover from another instance: simulates a local drag at
                     // this point → the insertion preview lights up in the targeted panel.
                     crate::winmsg::Incoming::Hover(sx, sy) => set_external_hover(&w, sx, sy),
@@ -9637,6 +9640,88 @@ fn open_dir_in_new_tab(window: &MainWindow, state: &AppState, dir: &Path) {
     load_directory(window, state, &opened, false);
 }
 
+/// A launcher's "Open Path" names an item: show the folder containing it and
+/// select it there. A root path has no parent, so show the root itself.
+fn open_path_location(item: &Path) -> (PathBuf, Option<PathBuf>) {
+    match item.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => {
+            (parent.to_path_buf(), Some(item.to_path_buf()))
+        }
+        _ => (item.to_path_buf(), None),
+    }
+}
+
+/// The rightmost, then topmost, pane among those that can show a folder tab.
+/// Editor panes are skipped because they have no tab bar to reveal a new tab.
+/// Rightmost-first handles both a 2x2 grid and a full-height right pane; within
+/// the same right edge, the upper pane wins.
+fn preferred_external_panel(rects: &[Rect], editors: &[bool]) -> Option<usize> {
+    let mut best: Option<(usize, f32, f32)> = None;
+    for (idx, rect) in rects.iter().enumerate() {
+        if editors.get(idx).copied().unwrap_or(false) {
+            continue;
+        }
+        let right = rect.x + rect.w;
+        let top = rect.y;
+        let better = match best {
+            None => true,
+            Some((_, best_right, best_top)) => {
+                right > best_right + 1e-4
+                    || ((right - best_right).abs() <= 1e-4 && top < best_top - 1e-4)
+            }
+        };
+        if better {
+            best = Some((idx, right, top));
+        }
+    }
+    best.map(|(idx, _, _)| idx)
+}
+
+/// Picks the pane for an external "Open Path" request in this window.
+fn external_open_panel(state: &AppState) -> Option<usize> {
+    let panels = state.panels.borrow();
+    if panels.is_empty() {
+        return None;
+    }
+    let geom = current_geom(state);
+    let rects = panel_rects(&geom, panels.len());
+    let editors: Vec<bool> = panels
+        .iter()
+        .map(|panel| panel.editor_file().is_some())
+        .collect();
+    preferred_external_panel(&rects, &editors)
+}
+
+/// Handles a one-shot request from Everything's "Open Path" command. It uses
+/// the window's top-right folder pane (falling back to the active pane), opens
+/// the item's folder in a new tab, and selects the item there.
+fn open_external_path(window: &MainWindow, state: &AppState, raw: &str) {
+    if raw.is_empty() {
+        return;
+    }
+    let item = PathBuf::from(raw);
+    let (folder, select) = open_path_location(&item);
+    let target_panel =
+        external_open_panel(state).unwrap_or_else(|| *state.active_panel.borrow());
+    *state.active_panel.borrow_mut() = target_panel;
+    open_dir_in_new_tab(window, state, &folder);
+    if let Some(select) = select.as_deref() {
+        select_child_from(window, state, &folder, select);
+    }
+    #[cfg(windows)]
+    crate::winmsg::focus_self();
+    let select_label = select
+        .as_ref()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    info!(
+        panel = target_panel,
+        folder = %folder.display(),
+        select = %select_label,
+        "opened external path in a new tab"
+    );
+}
+
 /// If `path` is a Windows `.lnk` shortcut pointing to a FOLDER, opens it
 /// in a new tab of the active view and returns `true` (the caller stops
 /// there); otherwise `false` (default opening). A `.lnk` to a FILE/app
@@ -13735,6 +13820,56 @@ pub fn persist_window_size(window: &MainWindow, state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_open_prefers_the_top_right_folder_pane() {
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        // 2x2 grid: the top-right pane wins by right edge, then top edge.
+        let grid = [
+            rect(0.0, 0.0, 0.5, 0.5),
+            rect(0.0, 0.5, 0.5, 0.5),
+            rect(0.5, 0.0, 0.5, 0.5),
+            rect(0.5, 0.5, 0.5, 0.5),
+        ];
+        assert_eq!(
+            preferred_external_panel(&grid, &[false, false, false, false]),
+            Some(2)
+        );
+        // The top-right pane is an editor (no tab bar): fall to the right pane
+        // that can show a tab instead.
+        assert_eq!(
+            preferred_external_panel(&grid, &[false, false, true, false]),
+            Some(3)
+        );
+        // The current 3-pane shape: two stacked on the left, one full-height
+        // pane on the right is still the top-right one.
+        let three = [
+            rect(0.0, 0.0, 0.5, 0.5),
+            rect(0.0, 0.5, 0.5, 0.5),
+            rect(0.5, 0.0, 0.5, 1.0),
+        ];
+        assert_eq!(
+            preferred_external_panel(&three, &[false, false, false]),
+            Some(2)
+        );
+        assert_eq!(
+            preferred_external_panel(&three, &[true, true, true]),
+            None
+        );
+    }
+
+    #[test]
+    fn external_open_location_uses_the_parent_and_selects_the_item() {
+        let (folder, select) = open_path_location(Path::new("/folder01/file01.txt"));
+        assert_eq!(folder, PathBuf::from("/folder01"));
+        assert_eq!(select, Some(PathBuf::from("/folder01/file01.txt")));
+        let (folder, select) = open_path_location(Path::new("/folder01"));
+        assert_eq!(folder, PathBuf::from("/"));
+        assert_eq!(select, Some(PathBuf::from("/folder01")));
+        let (folder, select) = open_path_location(Path::new("/"));
+        assert_eq!(folder, PathBuf::from("/"));
+        assert_eq!(select, None);
+    }
 
     #[test]
     fn workspace_shortcut_settings_show_effective_bindings() {
